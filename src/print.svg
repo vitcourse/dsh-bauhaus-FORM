@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="960" height="300" viewBox="0 0 960 300">
+  <defs>
+    <clipPath id="block"><path d="M110 114H831V278H110Z"/></clipPath>
+    <g id="type" fill-rule="evenodd">
+      <path d="M29 241V49H173V97H83V127H166V173H83V241Z"/>
+      <path d="M439 241V49H536C585 49 609 76 609 113Q609 155 574 172L625 241H558L515 181H493V241ZM493 94V139H530A22.5 22.5 0 0 0 530 94Z"/>
+      <path d="M638 241V49H694L748 136L802 49H858V241H805V134L748 222L691 134V241Z"/>
+    </g>
+    <pattern id="lines" width="9" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(32)"><path d="M0 0H4V8H0Z" fill="FRONT"/></pattern>
+  </defs>
+  <use xlink:href="#type" fill="FRONT"/>
+  <g clip-path="url(#block)">
+    <path fill="FRONT" d="M0 0H960V300H0Z"/>
+    <use xlink:href="#type" fill="REVERSE"/>
+  </g>
+  <circle cx="302" cy="139" r="91" fill="none" stroke="GEM" stroke-width="65"/>
+  <path d="M178.5 139A123.5 123.5 0 0 1 302 15.5V139Z" fill="SECOND"/>
+  <path d="M881 49H942L881 144Z" fill="url(#lines)"/>
+  <circle cx="911" cy="210" r="31" fill="GEM"/>
+</svg>

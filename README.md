@@ -1,43 +1,65 @@
-# DSH Bauhaus
+# 构形 FORM · DeepSeek Harness 主题
 
-**English** · [简体中文](./README.zh.md)
+**简体中文** · [English](./README.en.md)
 
-An independent Bauhaus fork of `dsh-retro-skeuomorphic`. The original remains unchanged; this theme has its own plugin ID, settings keys and version.
+独立主题插件 `dsh-form-glass`，仓库位于 [vitcourse/dsh-retro-bauhaus](https://github.com/vitcourse/dsh-retro-bauhaus)。使用 React 插槽、原生面板和本地矢量图，不依赖其他主题，不访问网络。
 
-## Visual language
+> 本仓库自 1.0.0 起以 **FORM** 取代早期的 `0.1.0-bauhaus.1` 实验版。插件 ID 仍为 `form-glass`，本地偏好存储键仍为 `dsh.form.glass.v1`。
 
-- **Primary forms**: squares and diagonals compose the start page.
-- **Rules and grids**: hairline separators, structural strokes and flat planes replace glass, parchment, brushed metal and pointer glow.
-- **Type and shape**: modern sans-serif typography and square corners.
-- **Two accents**: Sage green and Velvet violet, remembered between sessions.
-- **Three appearances**: light, grey and dark.
-- **Kept behaviours**: persistent floating rail, Local / SSH workspace scope and a geometric-pattern switch.
+## 特色
 
-## Screenshots
+- **包豪斯几何与雾面玻璃。** 方形色块、粗细线条和几何字标与半透明磨砂、细颗粒、高光斜边及指针光斑结合。FORM 字标随主题色变化，跨越矩形边界的部分反色显示。
+- **明度和颜色独立选择。** 新会话下方三枚明度钮分别为亮 · 瓷白、灰 · 银灰、暗 · 墨黑；右侧三枚色钮为翡翠、鸢尾、柑橘，共九种配色。瓷白和银灰沿用宿主浅色模式，墨黑使用宿主深色模式。
+- **本地与 SSH 分区明确。** 工作区按全部 / 本地 / SSH 筛选，再点一次当前项回到全部；工作区行带本地或 SSH 铭标，远程会话的标记为斜向箭头。筛选只隐藏无关行，不切换实际连接，也不改变会话目录。
+- **复用的原生悬浮栏与工作台。** 左侧导航收进原生悬浮栏；右侧“开始”页显示时间、日期与原生文件导航器，点击路径栏可进入完整文件面板。文件树保留本机与 SSH 文件入口。
+- **有回应的交互。** 按钮与卡片有按压缩放、悬停上移、指针局部反光和主题色描边；跟随系统“减少动态效果”和“减少透明度”设置。
+- **字体的层次。** 中文优先本地 Noto Sans SC，西文正文使用 Segoe UI，标题与数字使用 Bahnschrift，代码使用 Cascadia Mono；缺少字体时自动回退，不下载字体。
 
-![Interface preview 1](./docs/screenshots/01-light-home.png)
+## 状态与颜色
 
-![Interface preview 2](./docs/screenshots/02-dark-conversation.png)
+- 本地和 SSH 各有独立铭标。远程会话由 `dsh-remote` 插件标记；斜箭头保留原始提示，悬停仍可查看。
+- 宿主状态优先于远程标记显示：菱形表示完成未读，三角表示待处理，叉号表示失败，转环表示运行中。
+- 九种配色和三种明度均保存在当前浏览器的 localStorage；不会写入账号或同步到其他设备。
 
-![Interface preview 3](./docs/screenshots/03-dark-start-panel.png)
+## 安装
 
-## Install locally
+从 GitHub 安装（仓库名是 `dsh-retro-bauhaus`，包名是 `dsh-form-glass`）：
 
 ```sh
-dsh plugin --profile desktop add "file:C:\Users\24123\Documents\deepseek-harness\default-workspace\dsh-retro-bauhaus"
+dsh plugin --profile desktop add github:vitcourse/dsh-retro-bauhaus
 ```
 
-Enable **DSH Bauhaus**, and disable the original `dsh-retro-skeuomorphic` so the two themes do not compete.
+或克隆后从本地目录安装：
 
-The row below New Session switches workspace scope, green / violet accent, light / grey / dark appearance and geometric pattern. Disabling the bundle restores host defaults.
+```sh
+git clone https://github.com/vitcourse/dsh-retro-bauhaus.git
+dsh plugin --profile desktop add file:./dsh-retro-bauhaus
+```
 
-## Files
+启用 **FORM** 后，请在插件管理中停用其他同类主题（例如 `dsh-retro-skeuomorphic`），避免两套样式叠加。停用本插件即可恢复宿主默认外观。桌面配置通过本地依赖引用本目录时，使用中请勿移动目录。
 
-- `client.js` — palette tokens, geometric styles and rail interactions.
-- `cordis.patch.yml` — independent `retro-bauhaus` plugin row.
-- `locale/*.json` — Plugin Manager metadata.
-- `assets`, `docs` — graphics and interface screenshots.
+## 开发
 
-## License
+无需安装依赖。源码在 `src/`，`client.js` 是由构建脚本生成的单文件插件：
 
-MIT; upstream authorship and license are retained.
+```sh
+node build.mjs
+node --check client.js
+node test.mjs
+```
+
+- `src/main.js`：插件入口、状态、插槽与交互逻辑。
+- `src/theme.css`：样式与九种配色变量。
+- `src/print.svg`：原创 FORM 版画。
+- `build.mjs`：将 CSS 与 SVG 内联进 `client.js`。
+- `test.mjs`：九种配色、明度持久化、筛选与目录类型测试。
+
+## 改动范围与隐私
+
+- 仅客户端主题：调色 token、样式、内联矢量装饰与侧栏 / 工作台视图增强。
+- 不新增 Host 服务、网络请求、遥测或凭据。
+- 不修改会话数据与文件内容。
+
+## 许可
+
+[MIT](./LICENSE)

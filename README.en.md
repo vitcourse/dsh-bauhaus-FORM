@@ -1,0 +1,49 @@
+# FORM · DeepSeek Harness theme
+
+[简体中文](./README.md) · **English**
+
+An independent theme plugin, `dsh-form-glass`, developed in the [vitcourse/dsh-retro-bauhaus](https://github.com/vitcourse/dsh-retro-bauhaus) repository. It uses React slots, native panels and local vector art. It does not depend on another theme and makes no network requests.
+
+> Since 1.0.0 this repository ships **FORM** in place of the earlier `0.1.0-bauhaus.1` experiment. The plugin ID remains `form-glass` and preferences stay under `dsh.form.glass.v1`.
+
+## Highlights
+
+- **Bauhaus geometry and frosted glass.** Blocks, rules and a geometric wordmark meet translucent frosted surfaces, fine grain, bevel highlights and a pointer-following sheen. The FORM wordmark follows the accent, with inverted color where it crosses a rectangular boundary.
+- **Independent value and hue.** Three value keys choose light porcelain, silver mist or ink black. Three hue keys choose emerald, iris or citrus: nine palettes in total. Porcelain and mist use the host's light scheme; ink uses the dark scheme.
+- **Local and SSH make distinct.** Filter workspaces by All / Local / SSH; press the active choice again to show everything. Workspaces carry a Local or SSH badge and remote sessions use a diagonal arrow. Filtering never changes connections or session directories.
+- **Native rail and workbench.** Navigation stays in the native floating rail. The right Start pane shows time, date and the native file navigator; its path bar opens the full files pane. Local and SSH file access are preserved.
+- **Tactile feedback.** Buttons and cards press, lift and draw accent-colored edges; reduced-motion and reduced-transparency preferences are respected. Status presentation remains accessible: diamond for unread completion, triangle for attention, cross for error, spinner for activity.
+- **Typography.** Local Noto Sans SC for Chinese, Segoe UI for Latin body text, Bahnschrift for display and numerals, Cascadia Mono for code. Missing fonts fall back locally; nothing is downloaded.
+
+## Install
+
+```sh
+dsh plugin --profile desktop add github:vitcourse/dsh-retro-bauhaus
+```
+
+Or clone and install the local directory:
+
+```sh
+git clone https://github.com/vitcourse/dsh-retro-bauhaus.git
+dsh plugin --profile desktop add file:./dsh-retro-bauhaus
+```
+
+Enable **FORM** and disable other full themes such as `dsh-retro-skeuomorphic` so their styles do not overlap. Disabling the bundle restores the host appearance.
+
+## Build and test
+
+`client.js` is generated from `src/`. No dependencies are needed:
+
+```sh
+node build.mjs
+node --check client.js
+node test.mjs
+```
+
+## Scope and privacy
+
+Client-side theme only. No Host service, network request, telemetry or credential is added. Preferences live in browser localStorage; conversation data and files are not modified.
+
+## License
+
+[MIT](./LICENSE)
