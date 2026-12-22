@@ -8,11 +8,11 @@
   "author": "vitcourse (https://github.com/vitcourse)",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/vitcourse/dsh-retro-bauhaus.git"
+    "url": "git+https://github.com/vitcourse/dsh-bauhaus-FORM.git"
   },
-  "homepage": "https://github.com/vitcourse/dsh-retro-bauhaus#readme",
+  "homepage": "https://github.com/vitcourse/dsh-bauhaus-FORM#readme",
   "bugs": {
-    "url": "https://github.com/vitcourse/dsh-retro-bauhaus/issues"
+    "url": "https://github.com/vitcourse/dsh-bauhaus-FORM/issues"
   },
   "keywords": [
     "deepseek",

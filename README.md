@@ -2,7 +2,7 @@
 
 **简体中文** · [English](./README.en.md)
 
-独立主题插件 `dsh-form-glass`，仓库位于 [vitcourse/dsh-retro-bauhaus](https://github.com/vitcourse/dsh-retro-bauhaus)。使用 React 插槽、原生面板和本地矢量图，不依赖其他主题，不访问网络。
+独立主题插件 `dsh-form-glass`，仓库位于 [vitcourse/dsh-bauhaus-FORM](https://github.com/vitcourse/dsh-bauhaus-FORM)。使用 React 插槽、原生面板和本地矢量图，不依赖其他主题，不访问网络。
 
 > 本仓库自 1.0.0 起以 **FORM** 取代早期的 `0.1.0-bauhaus.1` 实验版。插件 ID 仍为 `form-glass`，本地偏好存储键仍为 `dsh.form.glass.v1`。
 
@@ -26,13 +26,13 @@
 从 GitHub 安装（仓库名是 `dsh-retro-bauhaus`，包名是 `dsh-form-glass`）：
 
 ```sh
-dsh plugin --profile desktop add github:vitcourse/dsh-retro-bauhaus
+dsh plugin --profile desktop add github:vitcourse/dsh-bauhaus-FORM
 ```
 
 或克隆后从本地目录安装：
 
 ```sh
-git clone https://github.com/vitcourse/dsh-retro-bauhaus.git
+git clone https://github.com/vitcourse/dsh-bauhaus-FORM.git
 dsh plugin --profile desktop add file:./dsh-retro-bauhaus
 ```
 

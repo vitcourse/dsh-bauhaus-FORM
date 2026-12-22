@@ -2,7 +2,7 @@
 
 [简体中文](./README.md) · **English**
 
-An independent theme plugin, `dsh-form-glass`, developed in the [vitcourse/dsh-retro-bauhaus](https://github.com/vitcourse/dsh-retro-bauhaus) repository. It uses React slots, native panels and local vector art. It does not depend on another theme and makes no network requests.
+An independent theme plugin, `dsh-form-glass`, developed in the [vitcourse/dsh-bauhaus-FORM](https://github.com/vitcourse/dsh-bauhaus-FORM) repository. It uses React slots, native panels and local vector art. It does not depend on another theme and makes no network requests.
 
 > Since 1.0.0 this repository ships **FORM** in place of the earlier `0.1.0-bauhaus.1` experiment. The plugin ID remains `form-glass` and preferences stay under `dsh.form.glass.v1`.
 
@@ -18,13 +18,13 @@ An independent theme plugin, `dsh-form-glass`, developed in the [vitcourse/dsh-r
 ## Install
 
 ```sh
-dsh plugin --profile desktop add github:vitcourse/dsh-retro-bauhaus
+dsh plugin --profile desktop add github:vitcourse/dsh-bauhaus-FORM
 ```
 
 Or clone and install the local directory:
 
 ```sh
-git clone https://github.com/vitcourse/dsh-retro-bauhaus.git
+git clone https://github.com/vitcourse/dsh-bauhaus-FORM.git
 dsh plugin --profile desktop add file:./dsh-retro-bauhaus
 ```
 
