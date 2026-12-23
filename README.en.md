@@ -6,6 +6,20 @@ An independent theme plugin, `dsh-form-glass`, developed in the [vitcourse/dsh-b
 
 > Since 1.0.0 this repository ships **FORM** in place of the earlier `0.1.0-bauhaus.1` experiment. The plugin ID remains `form-glass` and preferences stay under `dsh.form.glass.v1`.
 
+## Preview
+
+![Dark violet — floating dock and local / SSH workspaces](./assets/form-night.png)
+
+Light green | Gray orange
+--- | ---
+![Light background with green accents](./assets/form-day.png) | ![Gray background with orange accents](./assets/form-gray.png)
+
+**File delivery and tasks** · Square edges carry through to the file icons, action buttons and progress label.
+
+![Word and PDF file cards above the expanded task list](./assets/form-cards.png)
+
+*Screenshots are cropped and use sample names and content for privacy.*
+
 ## Highlights
 
 - **Bauhaus geometry and frosted glass.** Blocks, rules and a geometric wordmark meet translucent frosted surfaces, fine grain, bevel highlights and a pointer-following sheen. The FORM wordmark follows the accent, with inverted color where it crosses a rectangular boundary.

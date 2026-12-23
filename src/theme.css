@@ -179,8 +179,12 @@ html[data-fg-dock=in] { --fg-gutter:14px; }
 [data-conversation-content] pre { border-radius:4px; }
 [data-conversation-content] a:hover { text-decoration:underline; text-underline-offset:3px; }
 /* Task tray: use the host’s disclosure and scrolling list, including its status labels. */
+/* Keep the delivered file, icon well and split action controls square. */
+[data-presented-files-row] > *,
+[data-presented-files-row] :is(.m-fileIcon,.m-cardPreview,.m-actions,.m-actions *),
+[data-testid="todo-panel"], [data-testid="todo-panel"] :is(.m-progress,button[aria-expanded]) { border-radius:0 !important; }
 [data-testid="todo-panel"] {
-  border:1px solid var(--fg-rim); border-radius:5px; font-family:var(--fg-body); color:var(--text);
+  border:1px solid var(--fg-rim); font-family:var(--fg-body); color:var(--text);
   background:var(--fg-grain),linear-gradient(114deg,var(--fg-gleam),transparent 32%),radial-gradient(ellipse 38% 165% at 106% 0%,var(--fg-pool),transparent),var(--fg-milk);
   box-shadow:var(--fg-bevel),0 6px 16px -10px var(--depth); backdrop-filter:blur(24px) saturate(1.45);
 }
@@ -190,7 +194,7 @@ html[data-fg-dock=in] { --fg-gutter:14px; }
 [data-testid="todo-panel"] button[aria-expanded]:focus-visible { outline:2px solid var(--fg-a); outline-offset:-3px; }
 [data-testid="todo-panel"] :is(.m-lead,.m-chevron) { color:var(--fg-a); }
 [data-testid="todo-panel"] .m-title { font:600 13px/24px var(--fg-display); letter-spacing:.04em; }
-[data-testid="todo-panel"] .m-progress { flex:0 1 auto; color:var(--fg-a); font:500 12px/20px var(--fg-display); border-radius:3px; padding:0 7px; background:var(--tint); }
+[data-testid="todo-panel"] .m-progress { flex:0 1 auto; color:var(--fg-a); font:500 12px/20px var(--fg-display); padding:0 7px; background:var(--tint); }
 [data-testid="todo-panel"] .m-chevron { margin-left:auto; }
 [data-testid="todo-panel"] ul { padding:4px 0 6px; gap:0; border-top:1px solid var(--rim); max-height:min(180px,21vh); }
 [data-testid="todo-panel"] li[data-status] { padding:3px 12px; flex:none; gap:9px; color:var(--sub); }
@@ -198,7 +202,7 @@ html[data-fg-dock=in] { --fg-gutter:14px; }
 [data-testid="todo-panel"] li[data-status=in_progress] { background:var(--tint); box-shadow:inset 3px 0 var(--fg-a); color:var(--text); font-weight:500; }
 [data-testid="todo-panel"] [data-state=ongoing] { color:var(--fg-a); }
 [data-testid="todo-panel"] :is([data-status=pending],[data-status=completed]) .m-glyph > * { display:none; }
-[data-testid="todo-panel"] [data-status=pending] .m-glyph::before { content:""; width:9px; height:9px; border:1px solid var(--soft); border-radius:2px; }
+[data-testid="todo-panel"] [data-status=pending] .m-glyph::before { content:""; width:9px; height:9px; border:1px solid var(--soft); border-radius:0; }
 [data-testid="todo-panel"] [data-status=completed] .m-glyph::before { content:""; width:9px; height:5px; border:solid var(--fg-a); border-width:0 0 2px 2px; transform:translateY(-1px) rotate(-45deg); }
 @media (prefers-reduced-motion:no-preference) {
   [data-testid="todo-panel"] :is(button,li,.m-chevron) { transition:background-color var(--ease),transform var(--ease); }
