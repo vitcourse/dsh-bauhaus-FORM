@@ -26,3 +26,48 @@ for (const [cwd,kind] of [['C:/Users/me','local'],['/usr/local','local'],['dshre
  assert.equal(v.body[1].body[0].body[0]['data-fg-kind'],kind)
 }
 console.log('9 palettes, scope, persistence, 5 directory types OK')
+
+// Render the dock against a tiny stateful hook harness; reload from storage by
+// dropping the hooks. The panel registry is independent of sidebar width.
+let entries = [{id:'b', label:()=>'Beta', order:2},{id:'a', label:'Alpha', order:1}]
+ctx.slots.entriesOfSlot = name => { assert.equal(name,'sidebar.panellist'); return entries.map(options=>({options})) }
+let selected = null
+ctx.layout = {selectPanel:id=>{selected=id}}
+const dock = slots.get('shell.overlay')
+assert.equal(dock.id,'form.rail')
+let state=[], cursor=0, effects=[]
+react.useRef = () => ({current:null})
+react.useState = init => {
+ const n=cursor++
+ if (!(n in state)) state[n]=typeof init==='function'?init():init
+ return [state[n],next=>{state[n]=typeof next==='function'?next(state[n]):next}]
+}
+react.useLayoutEffect = () => {}
+react.useEffect = fn => effects.push(fn)
+globalThis.requestAnimationFrame = fn => fn()
+ctx.slots.subscribe = () => () => {}
+ctx.locale = {subscribe:()=>()=>{}}
+const draw = (reload=false) => {
+ if (reload) state=[]
+ cursor=0; effects=[]
+ const view=dock.c({...dock.inject(),usePanelInfo:fn=>fn({activePanelId:selected}),renderFactorySlot:(_,p)=>p.id})
+ effects.forEach(fn=>fn())
+ const walk = node => node?.body ? [node,...node.body.flatMap(walk)] : []
+ const nodes=walk(view)
+ const find=label=>nodes.find(node=>node['aria-label']===label)
+ const labels=find('固定插件').body.map(node=>node['aria-label'])
+ return {find,labels,tucked:nodes.find(n=>n.className==='fg-housing')['aria-hidden']===true}
+}
+const clickDock = label => draw().find(label).onClick()
+assert.deepEqual(draw().labels,['Alpha','Beta'])
+clickDock('Alpha');assert.equal(selected,'a');clickDock('Alpha');assert.equal(selected,null)
+clickDock('更多 · 管理固定图标');clickDock('固定Alpha');assert.deepEqual(draw().labels,['Beta'])
+clickDock('打开Alpha');assert.equal(selected,'a');assert.deepEqual(draw().labels,['Beta'])
+clickDock('收起悬浮栏');assert.ok(draw().tucked)
+entries[1].label='Renamed';entries.push({id:'c',label:'Gamma',order:3})
+assert.deepEqual(draw(true).labels,['Beta','Gamma']);assert.ok(draw().tucked)
+clickDock('展开悬浮栏');assert.equal(draw().tucked,false)
+clickDock('更多 · 管理固定图标');clickDock('固定Beta');clickDock('固定Gamma')
+assert.deepEqual(draw().labels,[]);clickDock('全部固定');assert.deepEqual(draw().labels,['Renamed','Beta','Gamma'])
+values.set('dsh.form.glass.rail.v1','{invalid');assert.equal(draw(true).tucked,false)
+console.log('Dock navigation, unpinned launch, reload, renamed/new plugins, empty rail, reset and damaged preferences OK')

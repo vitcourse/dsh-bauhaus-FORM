@@ -18,6 +18,9 @@ window.__ModuleLoader__.load({
       local: 'M3 4h18v13H3zM8 21h8m-4-4v4',
       ssh: 'M3 4h18v16H3zM7 9l3 3-3 3m6 0h4',
       settings: 'M4 7h4m5 0h7M4 17h8m5 0h3M13 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M17 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0',
+      fold:'M13 6l-6 6 6 6M18 6v12',
+      close:'M6 6l12 12M18 6 6 18',
+      apps:'M3 3h7v7H3zM3 14h7v7H3zM14 14h7v7h-7zM14 6.5h7M17.5 3v7',
       expand: 'M6 18L18 6M7 6h11v11',
     }
     const icon = (key, size = 15) => h('svg', { width:size, height:size, viewBox:'0 0 24 24', fill:'none', stroke:'currentColor', strokeWidth:1.8, strokeLinecap:'round', strokeLinejoin:'round', 'aria-hidden':true }, h('path', { d:shapes[key] }))
@@ -61,8 +64,93 @@ window.__ModuleLoader__.load({
         h('div', {className:'fg-scopes', role:'group', 'aria-label':'工作区筛选'},
           button('all', '显示全部工作区', scope === 'all', () => update({scope:'all'}), '全部'), filter('local','本地'), filter('ssh','SSH')))
     }
-    function Settings({ wide, open }) {
-      return wide ? h('button', {type:'button', className:'fg-settings', title:'设置', 'aria-label':'设置', onClick:open}, icon('settings',18)) : null
+    function Settings({ open }) {
+      return h('button', {type:'button', className:'fg-settings', title:'设置', 'aria-label':'设置', onClick:open}, icon('settings',18))
+    }
+    const railKey = 'dsh.form.glass.rail.v1'
+    function loadRail() {
+      let data
+      try { data = JSON.parse(localStorage.getItem(railKey)) } catch {}
+      return { tucked:data?.tucked === true, hidden:Array.isArray(data?.hidden) ? data.hidden.filter(id => typeof id === 'string') : [] }
+    }
+    // Read the same list and localized labels as the native sidebar. Keep pin choices
+    // local to FORM, keyed by registration id (not display text or icon position).
+    function railSource(ctx) {
+      const slot = 'sidebar.panellist'
+      return {
+        list:() => ctx.slots.entriesOfSlot(slot).map(({options:{id,label,order=0}}) => ({
+          id, order, label:(typeof label === 'function' ? label() : label) || id,
+        })).sort((a,b) => a.order-b.order),
+        subscribe(fn) {
+          const off = ctx.slots.subscribe(slot,fn), language = ctx.locale.subscribe(fn)
+          return () => { off(); language() }
+        },
+        open:id => ctx.layout.selectPanel(id),
+      }
+    }
+    function Dock({source, renderFactorySlot, usePanelInfo}) {
+      const [panels, refresh] = R.useState(source.list)
+      const [{tucked,hidden}, save] = R.useState(loadRail)
+      const [editing, edit] = R.useState(false)
+      const more = R.useRef(null), picker = R.useRef(null), fold = R.useRef(null), edge = R.useRef(null)
+      const active = usePanelInfo(s => s.activePanelId)
+      const pinned = panels.filter(p => !hidden.includes(p.id))
+      R.useEffect(() => {
+        const update = () => refresh(source.list())
+        const off = source.subscribe(update); update(); return off
+      },[source])
+      R.useLayoutEffect(() => {
+        const root = document.documentElement
+        root.dataset.fgDock = tucked ? 'in' : 'out'
+        return () => { delete root.dataset.fgDock }
+      },[tucked])
+      R.useEffect(() => {
+        try { localStorage.setItem(railKey,JSON.stringify({tucked,hidden})) } catch {}
+      },[tucked,hidden])
+      function toggle() {
+        edit(false); save({tucked:!tucked,hidden})
+        const target = tucked ? fold : edge
+        requestAnimationFrame(() => target.current?.focus({preventScroll:true}))
+      }
+      function dismiss() { edit(false); more.current?.focus({preventScroll:true}) }
+      R.useLayoutEffect(() => {
+        if (!editing) return
+        const outside = e => {
+          if (!picker.current?.contains(e.target) && !more.current?.contains(e.target)) edit(false)
+        }
+        const escape = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); dismiss() } }
+        document.addEventListener('keydown',escape,true)
+        document.addEventListener('pointerdown',outside,true)
+        document.addEventListener('focusin',outside,true)
+        picker.current.querySelector('button')?.focus({preventScroll:true})
+        return () => {
+          document.removeEventListener('keydown',escape,true)
+          document.removeEventListener('pointerdown',outside,true)
+          document.removeEventListener('focusin',outside,true)
+        }
+      },[editing])
+      function pin(id) {
+        save(prev => ({ ...prev,hidden:prev.hidden.includes(id) ? prev.hidden.filter(x => x !== id) : [...prev.hidden,id] }))
+      }
+      const glyph = (id,size) => h('span',{className:'fg-glyph','aria-hidden':true},renderFactorySlot('sidebar.panel.icon',{id,size,active:id === active}))
+      const button = (label,props,...children) => h('button',{type:'button','aria-label':label,...props},...children)
+      return h('div',{className:'fg-dock'},
+        h('div',{className:'fg-housing', 'aria-hidden':tucked || undefined},
+          h('div',{className:'fg-stack'},
+            button('收起悬浮栏',{className:'fg-fold',ref:fold,onClick:toggle,'aria-expanded':true},icon('fold',14)),
+            h('nav',{'aria-label':'固定插件',className:'fg-pins'},...pinned.map(({id,label}) =>
+              button(label,{key:id,onClick:() => source.open(active === id ? null : id),'aria-current':id === active ? 'page' : undefined},glyph(id,17)))),
+            button('更多 · 管理固定图标',{ref:more,className:'fg-more','aria-expanded':editing,'aria-haspopup':'dialog',onClick:() => edit(!editing)},icon('apps',17)))),
+        button('展开悬浮栏',{ref:edge,className:'fg-edge',onClick:toggle,'aria-expanded':false,title:'展开悬浮栏'},icon('fold',14)),
+        editing && h('section',{className:'fg-picker',ref:picker,role:'dialog','aria-label':'管理固定图标'},
+          h('header',null,h('strong',null,'固定到悬浮栏'),h('span',null,pinned.length+' / '+panels.length),button('关闭',{onClick:dismiss},icon('close',15))),
+          h('div',{className:'fg-choices'},...panels.map(({id,label}) => {
+            const on = !hidden.includes(id)
+            return h('div',{key:id,className:'fg-choice'},
+              button('打开'+label,{className:'fg-launch',title:'打开'+label,onClick:() => { dismiss(); source.open(id) }},glyph(id,16),h('span',null,label)),
+              button('固定'+label,{className:'fg-pin',role:'switch','aria-checked':on,title:(on?'取消固定':'固定')+label,onClick:() => pin(id)},h('i',null)))
+          })),
+          h('footer',null,h('span',null,'点名称打开 · 右侧开关固定'),button('全部固定',{disabled:pinned.length === panels.length,onClick:() => save({tucked,hidden:hidden.filter(id => !panels.some(p => p.id === id))})},'全部固定'))))
     }
     function Dial() {
       const ref = R.useRef(null)
@@ -129,38 +217,39 @@ window.__ModuleLoader__.load({
       function describe(e) {
         const button = e.target.closest?.('button[aria-label]')
         if (!button || !nav?.contains(button) || e.pointerType === 'touch') return hide()
+        // Programmatic focus can land before the glass has finished sliding.
+        if (e.type === 'focusin' && (!button.matches(':focus-visible') || button.matches('.fg-fold,.fg-more'))) return hide()
+        if (nav.querySelector('.fg-more[aria-expanded=true]')) return hide()
         if (e.relatedTarget?.nodeType && button.contains(e.relatedTarget)) return
         const bounds = button.getBoundingClientRect()
         tip.textContent = button.getAttribute('aria-label')
         tip.style.left = bounds.right+13+'px'; tip.style.top = bounds.top+bounds.height/2+'px'; tip.hidden = false
       }
-      const events = [['pointerover',describe],['focusin',describe],['focusout',hide],['pointerdown',hide],['pointercancel',hide],['scroll',hide],['keydown',hide]]
+      const events = [['pointerover',describe],['pointerout',e => { if (!e.target.closest?.('button')?.contains(e.relatedTarget)) hide() }],['focusin',describe],['focusout',hide],['pointerdown',hide],['pointercancel',hide],['scroll',hide],['keydown',hide]]
       for (const [event,listener] of events) document.addEventListener(event,listener,true)
       function measure() {
-        if (!rail) return
-        const height = nav.offsetHeight + foot.offsetHeight + 18
-        rail.style.setProperty('--rail-height',height+'px')
-        rail.style.setProperty('--foot',foot.offsetHeight+'px')
+        if (!nav || !foot) return
+        root.style.setProperty('--fg-stack-h',nav.offsetHeight+'px')
+        root.style.setProperty('--fg-foot-h',foot.offsetHeight+'px')
+        hide()
       }
       const sizes = new ResizeObserver(measure)
       function detach() {
         hide()
         sizes.disconnect()
-        if (!rail) return
-        delete rail.dataset.fgRail
-        rail.style.removeProperty('--fg-beam')
-        rail.style.removeProperty('--rail-height'); rail.style.removeProperty('--foot')
+        if (rail) delete rail.dataset.fgRail
+        for (const key of ['--fg-stack-h','--fg-foot-h','--fg-beam']) root.style.removeProperty(key)
         nav = foot = rail = null
       }
       function scan() {
         pending = 0
         const area = document.querySelector('[data-sidebar-scrollport]')
-        const next = area?.querySelector('nav[class*="_panelList"]')
-        const base = area?.closest('div[class*="_root"]:has([data-sidebar-toggle])')
-        const footer = base?.querySelector(':scope > [class*="_footArea"]')
-        if (nav !== next || footer !== foot) {
+        const next = document.querySelector('.fg-stack')
+        const footer = document.querySelector('[class*="_footArea"]:has(.fg-settings)')
+        const base = footer?.parentElement
+        if (nav !== next || footer !== foot || rail !== base) {
           detach()
-          if (next && footer) {
+          if (next && footer && base) {
             rail = base; nav = next; foot = footer; rail.dataset.fgRail = ''
             sizes.observe(nav); sizes.observe(foot); measure()
           }
@@ -191,23 +280,36 @@ window.__ModuleLoader__.load({
         area.toggleAttribute('data-fg-empty', filter !== 'all' && empty)
       }
       function queue() { if (!pending) pending = requestAnimationFrame(scan) }
+      const mount = '[data-sidebar-scrollport],.fg-stack,.fg-settings'
       const observer = new MutationObserver(records => {
-        if (records.some(rec => rec.attributeName === 'data-sidebar-scrollport' || rec.target.closest?.('[data-sidebar-scrollport]') || (rail && !rail.isConnected) || [...rec.addedNodes,...rec.removedNodes].some(n => n.nodeType === 1 && (n.matches('[data-sidebar-scrollport]') || n.querySelector('[data-sidebar-scrollport]'))))) queue()
+        if (records.some(rec => rec.attributeName === 'data-sidebar-scrollport' || rec.target.closest?.('[data-sidebar-scrollport]') || (rail && (!rail.isConnected || !nav.isConnected || !foot.isConnected)) || [...rec.addedNodes,...rec.removedNodes].some(n => n.nodeType === 1 && (n.matches(mount) || n.querySelector(mount))))) queue()
       })
       observer.observe(document.body, { childList:true, subtree:true, attributes:true, attributeFilter:['data-sidebar-scrollport','data-row-key'] })
       let lightFrame, point
       function clear() {
-        if (previous && rail && (nav?.contains(previous) || foot?.contains(previous))) rail.style.removeProperty('--fg-beam')
+        if (previous && rail && (nav?.contains(previous) || foot?.contains(previous))) root.style.removeProperty('--fg-beam')
+        previous?.removeAttribute('data-fg-poster')
         previous?.style.removeProperty('--tilt'); previous?.style.removeProperty('--mx'); previous?.style.removeProperty('--my'); previous = null
       }
       function shine() {
         lightFrame = 0
-        const el = point.target.closest?.('[data-composer-card],.fg-switches,[data-sidebar-right-guide] button,[data-fg-rail] button,[class*="_composerHero"]')
+        const el = point.target.closest?.('[data-composer-card],.fg-switches,[data-sidebar-right-guide] button,[data-fg-rail] button,.fg-dock button,[class*="_composerHero"]')
         if (previous !== el) clear()
         if (!el) return
         const r = el.getBoundingClientRect()
-        if (rail && (nav?.contains(el) || foot?.contains(el))) rail.style.setProperty('--fg-beam', Math.round(point.clientY)+'px')
-        if (el.className?.includes?.('_composerHero')) el.style.setProperty('--tilt', ((point.clientX-r.left)/r.width*7-3.5).toFixed(1)+'deg')
+        if (rail && (nav?.contains(el) || foot?.contains(el))) root.style.setProperty('--fg-beam', Math.round(point.clientY)+'px')
+        // The poster is ::before, so its pointer target is the entire hero stack.
+        // Ignore the stack’s margins and controls; never propagate pointer coordinates to the card.
+        if (el.matches('[class*="_composerHero"]')) {
+          if (el !== point.target) return clear()
+          const poster = getComputedStyle(el, '::before')
+          const x = point.clientX-r.left-r.width/2, y = point.clientY-r.top
+          const width = parseFloat(poster.width)
+          if (poster.display === 'none' || !(Math.abs(x) <= width/2 && y >= 0 && y <= parseFloat(poster.height))) return clear()
+          el.toggleAttribute('data-fg-poster',true)
+          el.style.setProperty('--tilt', (x/width*7).toFixed(1)+'deg')
+          previous = el; return
+        }
         el.style.setProperty('--mx', Math.round(point.clientX-r.left)+'px')
         el.style.setProperty('--my', Math.round(point.clientY-r.top)+'px')
         previous = el
@@ -231,13 +333,15 @@ window.__ModuleLoader__.load({
       }
     }
     return {
-      inject: ['theme','slots','sessions','workspaces','shortcuts'],
+      inject: ['theme','slots','sessions','workspaces','shortcuts','layout','locale'],
       apply(ctx) {
         const form = preferences(ctx.theme)
         const shortcuts = ctx.get('shortcuts')
         ctx.on('theme/change', () => form.sync())
         ctx.effect(() => install(form,ctx.get('workspaces').list,ctx.get('sessions').list), 'FORM surfaces')
         const add = (name, options, component) => ctx.slots.inject(name, () => ctx.slots.register({ name, ...options },component))
+        const source = railSource(ctx)
+        add('shell.overlay',{id:'form.rail',order:10,inject:() => ({source})},Dock)
         add('sidebar.session.action',{id:'form.controls',order:90,inject:() => ({hooks:{form},update:form.update})},Controls)
         add('sidebar.footer.action',{id:'form.settings',order:90,inject:() => ({open:() => shortcuts.registry.invoke('settings.open',{region:'page',modal:null,target:null})})},Settings)
         add('sidebar.right.tab.guide.entry',{key:'@deepseek-ai/dsh-client-ui-sidebar-files'},Workbench)
