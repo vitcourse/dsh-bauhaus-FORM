@@ -136,6 +136,7 @@ window.__ModuleLoader__.load({
       const button = (label,props,...children) => h('button',{type:'button','aria-label':label,...props},...children)
       return h('div',{className:'fg-dock'},
         h('div',{className:'fg-housing', 'aria-hidden':tucked || undefined},
+          h('div',{className:'fg-light-mask','aria-hidden':true},h('i',{className:'fg-beam'}),h('i',{className:'fg-hot-tile'})),
           h('div',{className:'fg-stack'},
             button('收起悬浮栏',{className:'fg-fold',ref:fold,onClick:toggle,'aria-expanded':true},icon('fold',14)),
             h('nav',{'aria-label':'固定插件',className:'fg-pins'},...pinned.map(({id,label}) =>
@@ -198,7 +199,7 @@ window.__ModuleLoader__.load({
       const style = document.createElement('style'), art = document.createElement('style')
       style.textContent = css
       document.head.append(style, art)
-      let nav, foot, rail, pending, previous, modeKey, previousScope
+      let nav, foot, rail, beam, tile, hot, pending, previous, modeKey, previousScope
       const reduced = matchMedia('(prefers-reduced-motion: reduce)')
       function paint() {
         const {mode, hue, scope} = form.getSnapshot()
@@ -213,7 +214,19 @@ window.__ModuleLoader__.load({
       // Use actual heights, including added plugin actions; never move React nodes.
       const tip = document.createElement('div')
       tip.className = 'fg-tooltip'; tip.hidden = true; tip.setAttribute('aria-hidden','true'); document.body.append(tip)
-      const hide = () => { tip.hidden = true }
+      let tipTimer
+      function resetTile() {
+        if (hot) tile?.style.removeProperty('transform')
+        hot = null
+      }
+      function placeTile(button) {
+        if (hot === button) return
+        if (!button) return resetTile()
+        hot = button
+        const y = button.getBoundingClientRect().top - tile.parentElement.getBoundingClientRect().top
+        tile.style.transform = `translate3d(0,${y}px,0)`
+      }
+      const hide = () => { clearTimeout(tipTimer); if (!tip.hidden) tip.hidden = true }
       function describe(e) {
         const button = e.target.closest?.('button[aria-label]')
         if (!button || !nav?.contains(button) || e.pointerType === 'touch') return hide()
@@ -221,16 +234,25 @@ window.__ModuleLoader__.load({
         if (e.type === 'focusin' && (!button.matches(':focus-visible') || button.matches('.fg-fold,.fg-more'))) return hide()
         if (nav.querySelector('.fg-more[aria-expanded=true]')) return hide()
         if (e.relatedTarget?.nodeType && button.contains(e.relatedTarget)) return
-        const bounds = button.getBoundingClientRect()
-        tip.textContent = button.getAttribute('aria-label')
-        tip.style.left = bounds.right+13+'px'; tip.style.top = bounds.top+bounds.height/2+'px'; tip.hidden = false
+        hide()
+        // Passing over several icons should not measure and paint each tooltip.
+        tipTimer = setTimeout(() => {
+          if (!button.isConnected || !button.matches(':hover,:focus-visible') || root.dataset.fgDock === 'in') return
+          const bounds = button.getBoundingClientRect()
+          tip.textContent = button.getAttribute('aria-label')
+          tip.style.left = bounds.right+13+'px'; tip.style.top = bounds.top+bounds.height/2+'px'; tip.hidden = false
+        }, e.type === 'focusin' ? 0 : 145)
       }
-      const events = [['pointerover',describe],['pointerout',e => { if (!e.target.closest?.('button')?.contains(e.relatedTarget)) hide() }],['focusin',describe],['focusout',hide],['pointerdown',hide],['pointercancel',hide],['scroll',hide],['keydown',hide]]
+      const events = [['pointerover',describe],['pointerout',e => { if (!e.target.closest?.('button')?.contains(e.relatedTarget)) hide() }],['focusin',describe],['focusout',hide],['pointerdown',hide],['pointercancel',hide],['scroll',() => { hide(); resetTile() }],['keydown',hide]]
       for (const [event,listener] of events) document.addEventListener(event,listener,true)
       function measure() {
-        if (!nav || !foot) return
-        root.style.setProperty('--fg-stack-h',nav.offsetHeight+'px')
-        root.style.setProperty('--fg-foot-h',foot.offsetHeight+'px')
+        if (!nav?.isConnected || !foot?.isConnected) return
+        resetTile()
+        const head = nav.offsetHeight+'px', tail = foot.offsetHeight+'px'
+        for (const node of [nav.closest('.fg-dock'),foot]) {
+          node.style.setProperty('--fg-stack-h',head)
+          node.style.setProperty('--fg-foot-h',tail)
+        }
         hide()
       }
       const sizes = new ResizeObserver(measure)
@@ -238,7 +260,10 @@ window.__ModuleLoader__.load({
         hide()
         sizes.disconnect()
         if (rail) delete rail.dataset.fgRail
-        for (const key of ['--fg-stack-h','--fg-foot-h','--fg-beam']) root.style.removeProperty(key)
+        for (const node of [nav?.closest('.fg-dock'),foot]) {
+          node?.style.removeProperty('--fg-stack-h'); node?.style.removeProperty('--fg-foot-h')
+        }
+        resetTile(); tile = beam = null
         nav = foot = rail = null
       }
       function scan() {
@@ -251,6 +276,8 @@ window.__ModuleLoader__.load({
           detach()
           if (next && footer && base) {
             rail = base; nav = next; foot = footer; rail.dataset.fgRail = ''
+            beam = nav.parentElement.querySelector('.fg-beam')
+            tile = beam.nextElementSibling
             sizes.observe(nav); sizes.observe(foot); measure()
           }
         }
@@ -268,7 +295,9 @@ window.__ModuleLoader__.load({
           const isProject = key.startsWith('workspace:')
           if (!isProject && !key.startsWith('session:')) continue
           const kind = isProject ? kinds.get(key) : locationOf(directory(snapshot,id)) || parents.get(id)
-          if (kind) row.dataset.fgKind = kind; else delete row.dataset.fgKind
+          if (row.dataset.fgKind !== kind) {
+            if (kind) row.dataset.fgKind = kind; else delete row.dataset.fgKind
+          }
           const visible = !kind || filter === 'all' || filter === kind
           row.toggleAttribute('data-fg-skip', !visible && !isProject)
           const group = row.closest('[class*="_groupSection"]')
@@ -287,17 +316,24 @@ window.__ModuleLoader__.load({
       observer.observe(document.body, { childList:true, subtree:true, attributes:true, attributeFilter:['data-sidebar-scrollport','data-row-key'] })
       let lightFrame, point
       function clear() {
-        if (previous && rail && (nav?.contains(previous) || foot?.contains(previous))) root.style.removeProperty('--fg-beam')
+        resetTile()
+        if (previous?.classList.contains('fg-beam')) previous.style.removeProperty('transform')
         previous?.removeAttribute('data-fg-poster')
         previous?.style.removeProperty('--tilt'); previous?.style.removeProperty('--mx'); previous?.style.removeProperty('--my'); previous = null
       }
       function shine() {
         lightFrame = 0
+        // Move the two pre-painted layers together. Measure only when entering a different button.
+        if (beam && (nav.parentElement?.contains(point.target) || foot.contains(point.target))) {
+          if (previous !== beam) clear()
+          placeTile(point.target.closest('.fg-pins button,.fg-more'))
+          beam.style.transform = `translate3d(0,calc(${Math.round(point.clientY)}px - var(--dock-y) - 68px),0)`
+          previous = beam; return
+        }
         const el = point.target.closest?.('[data-composer-card],.fg-switches,[data-sidebar-right-guide] button,[data-fg-rail] button,.fg-dock button,[class*="_composerHero"]')
         if (previous !== el) clear()
         if (!el) return
         const r = el.getBoundingClientRect()
-        if (rail && (nav?.contains(el) || foot?.contains(el))) root.style.setProperty('--fg-beam', Math.round(point.clientY)+'px')
         // The poster is ::before, so its pointer target is the entire hero stack.
         // Ignore the stack’s margins and controls; never propagate pointer coordinates to the card.
         if (el.matches('[class*="_composerHero"]')) {
@@ -327,7 +363,7 @@ window.__ModuleLoader__.load({
         cancelAnimationFrame(pending); cancelAnimationFrame(lightFrame)
         document.removeEventListener('pointermove',move); document.removeEventListener('pointerleave',clear)
         clear(); detach()
-        tip.remove(); for (const [event,listener] of events) document.removeEventListener(event,listener,true)
+        hide(); tip.remove(); for (const [event,listener] of events) document.removeEventListener(event,listener,true)
         for (const k of ['kind','skip','empty']) document.querySelectorAll(`[data-fg-${k}]`).forEach(n => n.removeAttribute('data-fg-'+k))
         style.remove(); art.remove(); delete root.dataset.formGlass; delete root.dataset.fgScope
       }
