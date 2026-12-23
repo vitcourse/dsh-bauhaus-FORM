@@ -7,8 +7,8 @@ window.__ModuleLoader__.load({
     const hues = ['green', 'purple', 'orange']
     // Foreground on porcelain, key color, poster counterpoint, foreground on silver.
     const palette = {
-      green: ['#005a3c', '#3bd69f', '#ff592e', '#00482e'],
-      purple: ['#562197', '#b89aff', '#ffc33b', '#4d178a'],
+      green: ['#006744', '#00835b', '#ff592e', '#00482e', '#45dba6', '#ffffff'],
+      purple: ['#654c6f', '#654c6f', '#ffc33b', '#33213f', '#caa7df', '#f2e9ff'],
       orange: ['#922e00', '#ff783e', '#007dff', '#782200'],
     }
     const shapes = {
@@ -206,10 +206,10 @@ window.__ModuleLoader__.load({
         if (previousScope !== scope) { previousScope = scope; root.dataset.fgScope = scope; queue() }
         if (modeKey === mode+hue) return
         modeKey = mode+hue
-        const [ink, gem, secondary, silverInk] = palette[hue], night = mode === 'dark'
+        const [ink, gem, secondary, silverInk, nightInk = gem, onGem] = palette[hue], night = mode === 'dark'
         const print = poster.replaceAll('GEM',gem).replaceAll('SECOND',secondary).replaceAll('FRONT',night ? '#f6f3e9' : '#161719').replaceAll('REVERSE',night ? '#141619' : '#faf9f5')
         root.dataset.formGlass = mode
-        art.textContent = `html[data-form-glass]{--fg-a:${night ? gem : mode === 'mist' ? silverInk : ink};--gem:${gem};--ink:${ink};${hue === 'orange' ? '--ssh:'+(night ? '#80e0de' : '#00484a')+';' : ''}--poster:url("data:image/svg+xml,${encodeURIComponent(print)}")}`
+        art.textContent = `html[data-form-glass]{--fg-a:${night ? nightInk : mode === 'mist' ? silverInk : ink};--gem:${gem};${onGem ? `--fg-on-gem:${onGem};--fg-hover-mix:black;` : ''}--ink:${ink};${hue === 'orange' ? '--ssh:'+(night ? '#80e0de' : '#00484a')+';' : ''}--poster:url("data:image/svg+xml,${encodeURIComponent(print)}")}`
       }
       // Use actual heights, including added plugin actions; never move React nodes.
       const tip = document.createElement('div')

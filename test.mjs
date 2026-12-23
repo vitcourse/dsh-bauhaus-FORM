@@ -71,3 +71,12 @@ clickDock('更多 · 管理固定图标');clickDock('固定Beta');clickDock('固
 assert.deepEqual(draw().labels,[]);clickDock('全部固定');assert.deepEqual(draw().labels,['Renamed','Beta','Gamma'])
 values.set('dsh.form.glass.rail.v1','{invalid');assert.equal(draw(true).tucked,false)
 console.log('Dock navigation, unpinned launch, reload, renamed/new plugins, empty rail, reset and damaged preferences OK')
+
+// Geometry contract: square cards, subtle surface corners and true circles.
+const { readFileSync } = await import("node:fs")
+const geometry = readFileSync(new URL("./src/theme.css", import.meta.url), "utf8")
+for (const [, value] of geometry.matchAll(/[;{]\s*(?:border(?:-[a-z]+){0,2}-radius|--[\w-]*radius[\w-]*)\s*:\s*([^;}]+)/g)) {
+  for (const [, n] of value.matchAll(/([\d.]+)px/g)) assert.ok(Number(n) <= 3, `Large corner: ${value}`)
+}
+for (const size of ["xs", "sm", "md", "lg", "xl", "panel", "full"]) assert.ok(geometry.includes(`--dsw-radius-${size}:`))
+console.log("FORM corner limits and host radius tokens OK")
