@@ -80,3 +80,42 @@ for (const [, value] of geometry.matchAll(/[;{]\s*(?:border(?:-[a-z]+){0,2}-radi
 }
 for (const size of ["xs", "sm", "md", "lg", "xl", "panel", "full"]) assert.ok(geometry.includes(`--dsw-radius-${size}:`))
 console.log("FORM corner limits and host radius tokens OK")
+
+react.useSyncExternalStore = (_,read) => read()
+const choices = slots.get('sidebar.right.tab.guide.actions').c
+const guide = () => choices({entries:[{id:'files:tree',pinned:true},{id:'term:1',label:'Terminal',pinned:true},{id:'web:1',label:'Web',pinned:true}]}).body.slice(1)
+const toggleGuide = i => guide()[i].onClick({stopPropagation(){}})
+assert.equal(guide().length,2)
+toggleGuide(0); toggleGuide(1)
+assert.deepEqual(guide().map(row=>row['aria-checked']),[false,false])
+assert.deepEqual(JSON.parse(values.get('dsh.form.glass.guide.v1')),['term','web'])
+toggleGuide(1); assert.deepEqual(guide().map(row=>row['aria-checked']),[false,true])
+assert.ok(geometry.includes('.timeline-dock .timeline-progress>[data-part=done]'))
+console.log('Guide toggle, fixed file browser, persistence and progress style OK')
+
+// Exercise both dock controls independently, including unmount and replacement.
+{
+ let refresh, mount
+ const el = () => ({children:[],append(n){this.children.push(n);n.parentNode=this},
+   remove(){if(this.parentNode)this.parentNode.children=this.parentNode.children.filter(x=>x!==this);this.parentNode=null},
+   setAttribute(){},removeAttribute(){this.small=false},toggleAttribute(_,small){this.small=small},focus(){}})
+ const strip=el(), bar=el(), timeline=el(), todo=el()
+ timeline.querySelector=q=>q==='.timeline-dock-bar'?bar:{textContent:'64%'}
+ todo.querySelector=()=>({textContent:'2/3'})
+ let tasks=todo
+ strip.closest=()=>({querySelector:q=>q==='.timeline-dock'?timeline:tasks})
+ react.useRef=()=>({current:strip}); react.useLayoutEffect=f=>{mount=f}
+ globalThis.document={createElement:el}
+ globalThis.MutationObserver=class {constructor(fn){refresh=fn} observe(){} disconnect(){}}
+ slots.get('conversation.input.dock').c({session:{id:'demo'}})
+ const dispose=mount(), click=b=>b.onclick({stopPropagation(){}})
+ click(bar.children[0]); click(todo.children[0]); refresh()
+ assert.deepEqual(strip.children.map(b=>b.hidden),[false,false])
+ assert.equal(strip.children[0].textContent,'时间线 64%')
+ click(strip.children[0]); assert.equal(timeline.small,false); assert.equal(todo.small,true)
+ tasks=null; refresh(); assert.equal(strip.children[1].hidden,true)
+ tasks=todo; refresh(); assert.equal(todo.small,false)
+ click(bar.children[0]); dispose(); assert.equal(timeline.small,false)
+ assert.equal(bar.children.length+todo.children.length+strip.children.length,0)
+ console.log('Mini tabs: minimize, restore, panel replacement and cleanup OK')
+}

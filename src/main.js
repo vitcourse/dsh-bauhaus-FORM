@@ -153,20 +153,109 @@ window.__ModuleLoader__.load({
           })),
           h('footer',null,h('span',null,'点名称打开 · 右侧开关固定'),button('全部固定',{disabled:pinned.length === panels.length,onClick:() => save({tucked,hidden:hidden.filter(id => !panels.some(p => p.id === id))})},'全部固定'))))
     }
+    // Guide pins in DSH 0.4 are session-only. Keep FORM's visibility by
+    // tab kind, the stable identifier exposed on the native guide buttons.
+    const guideKey = 'dsh.form.glass.guide.v1'
+    const guideListeners = new Set()
+    let excluded = []
+    try {
+      const saved = JSON.parse(localStorage.getItem(guideKey))
+      if (Array.isArray(saved)) excluded = saved.filter(k => typeof k === 'string' && k !== 'files')
+    } catch {}
+    function subscribeGuide(fn) { guideListeners.add(fn); return () => guideListeners.delete(fn) }
+    function setExcluded(next) {
+      excluded = next
+      try { localStorage.setItem(guideKey,JSON.stringify(next)) } catch {}
+      guideListeners.forEach(fn => fn())
+    }
+    const guideSnapshot = () => excluded
+    function GuideChoices({entries,onPinnedChange}) {
+      const hidden = R.useSyncExternalStore(subscribeGuide,guideSnapshot)
+      const items = entries.filter(e => !e.id.startsWith('files:'))
+      if (!items.length) return null
+      return h('div',{className:'fg-guide-options',role:'group','aria-label':'开始页按钮'},
+        h('strong',null,'开始页按钮'),
+        ...items.map(({id,label,pinned}) => {
+          const kind = id.split(':')[0]
+          const visible = pinned && !hidden.includes(kind)
+          return h('button',{key:id,type:'button',role:'menuitemcheckbox','aria-checked':visible,
+            className:'fg-pin',onClick:e => {
+              e.stopPropagation()
+              if (!pinned) onPinnedChange(id,true)
+              setExcluded(visible ? [...excluded,kind] : excluded.filter(k => k !== kind))
+            }},h('span',null,label),h('i',{'aria-hidden':true}))
+        }))
+    }
+    // Mount after native input docks; leave their own expand/open actions intact.
+    function MiniTabs({session}) {
+      const ref = R.useRef(null)
+      R.useLayoutEffect(() => {
+        const strip = ref.current, seat = strip.closest('[data-composer-seat]')
+        if (!seat) return
+        const entries = [
+          ['时间线','.timeline-dock','.timeline-dock-bar','.timeline-dock-percent'],
+          ['任务卡','[data-testid="todo-panel"]',null,'[class*="_progress"]'],
+        ].map(([label,selector,anchor,progress]) => {
+          const make = (name,cls) => {
+            const button = document.createElement('button')
+            button.type = 'button'; button.className = cls
+            button.title = name+label; button.setAttribute('aria-label',button.title)
+            return button
+          }
+          const minus = make('最小化','fg-minimize'), tab = make('恢复','fg-mini-tab')
+          minus.textContent = '−'; tab.hidden = true; strip.append(tab)
+          let panel, minimized = false
+          function show(small) {
+            minimized = small
+            panel?.toggleAttribute('data-fg-minimized',small)
+            tab.hidden = !small
+          }
+          minus.onclick = e => { e.stopPropagation(); show(true); tab.focus({preventScroll:true}) }
+          tab.onclick = e => { e.stopPropagation(); show(false); minus.focus({preventScroll:true}) }
+          function sync() {
+            const next = seat.querySelector(selector)
+            if (panel !== next) {
+              panel?.removeAttribute('data-fg-minimized'); minus.remove(); panel = next
+              if (!panel) minimized = false
+              show(minimized)
+            }
+            if (!panel) return
+            const host = anchor ? panel.querySelector(anchor) : panel
+            if (host && minus.parentNode !== host) host.append(minus)
+            const value = panel.querySelector(progress)?.textContent.trim()
+            const text = value ? label+' '+value : label
+            if (tab.textContent !== text) tab.textContent = text
+          }
+          return {sync,dispose() { show(false); minus.remove(); tab.remove() }}
+        })
+        const refresh = () => entries.forEach(entry => entry.sync())
+        const observer = new MutationObserver(refresh)
+        refresh(); observer.observe(seat,{subtree:true,childList:true,characterData:true})
+        return () => { observer.disconnect(); entries.forEach(entry => entry.dispose()) }
+      },[session.id])
+      return h('div',{ref,className:'fg-mini-tabs',role:'group','aria-label':'已最小化的面板'})
+    }
     function Dial() {
       const ref = R.useRef(null)
       R.useLayoutEffect(() => {
         const guide = ref.current.closest('[data-sidebar-right-guide]')
         if (!guide) return
         function layout() {
-          const count = guide.querySelectorAll('[data-sidebar-right-guide-entry]').length + (guide.querySelector('[class*="_moreAnchor"]') ? 1 : 0)
+          let count = guide.querySelector('[class*="_moreAnchor"]') ? 1 : 0
+          for (const button of guide.querySelectorAll('[data-sidebar-right-guide-entry]')) {
+            const cell = button.closest('[class*="_entryCell"]') || button
+            const hide = excluded.includes(button.dataset.sidebarRightGuideEntry)
+            cell.toggleAttribute('data-fg-excluded',hide)
+            if (!hide) count++
+          }
           const cols = Math.max(1, Math.min(count, Math.floor((guide.clientWidth-16)/84)))
           guide.style.setProperty('--fg-cols',cols)
           guide.style.setProperty('--fg-rows',Math.max(1, Math.ceil(count / cols)))
         }
         const ro = new ResizeObserver(layout), mo = new MutationObserver(layout)
+        const off = subscribeGuide(layout)
         ro.observe(guide); mo.observe(guide,{childList:true}); layout()
-        return () => { ro.disconnect(); mo.disconnect(); guide.style.removeProperty('--fg-cols'); guide.style.removeProperty('--fg-rows') }
+        return () => { off(); ro.disconnect(); mo.disconnect(); guide.querySelectorAll('[data-fg-excluded]').forEach(el => el.removeAttribute('data-fg-excluded')); guide.style.removeProperty('--fg-cols'); guide.style.removeProperty('--fg-rows') }
       },[])
       const [time, refresh] = R.useState(() => new Date())
       R.useEffect(() => {
@@ -377,9 +466,11 @@ window.__ModuleLoader__.load({
         ctx.effect(() => install(form,ctx.get('workspaces').list,ctx.get('sessions').list), 'FORM surfaces')
         const add = (name, options, component) => ctx.slots.inject(name, () => ctx.slots.register({ name, ...options },component))
         const source = railSource(ctx)
+        add('conversation.input.dock',{id:'form.mini.tabs',order:100},MiniTabs)
         add('shell.overlay',{id:'form.rail',order:10,inject:() => ({source})},Dock)
         add('sidebar.session.action',{id:'form.controls',order:90,inject:() => ({hooks:{form},update:form.update})},Controls)
         add('sidebar.footer.action',{id:'form.settings',order:90,inject:() => ({open:() => shortcuts.registry.invoke('settings.open',{region:'page',modal:null,target:null})})},Settings)
+        add('sidebar.right.tab.guide.actions',{id:'form.guide.visibility',order:-10},GuideChoices)
         add('sidebar.right.tab.guide.entry',{key:'@deepseek-ai/dsh-client-ui-sidebar-files'},Workbench)
       },
     }

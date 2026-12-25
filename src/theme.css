@@ -387,3 +387,62 @@ html[data-form-glass] :is(
   .lc-gran-btn,.lc-br-pick,.lc-ms-flag,.lc-ms-count,.lc-detail-metric,.lc-brief-row,.lc-brief-tag,
   .lc-brief-chip,.lc-brief-chip-tag,.lc-skel-bar,.lc-kinds,.lc-agents-chip,.lc-agent-card,.lc-agents-badge
 ) { border-radius:3px!important; }
+
+/* FORM · compact plan strip. Keep host hit targets and segment widths. */
+html[data-form-glass] .timeline-dock-bar {
+  border:1px solid var(--rim); border-radius:3px; box-shadow:var(--drop),inset 3px 0 var(--fg-a);
+  font:13px/20px var(--fg-body); color:var(--text); padding-inline-start:14px;
+}
+html[data-form-glass] .timeline-dock-bar::before { background:linear-gradient(105deg,var(--tint),transparent 38%),var(--glass); backdrop-filter:blur(22px) saturate(145%); }
+html[data-form-glass] .timeline-dock-bar:is(:hover,:focus-within) { border-color:var(--edge); }
+html[data-form-glass] .timeline-dock-title { font:600 13px/20px var(--fg-display); max-width:min(40%,30ch); }
+html[data-form-glass] .timeline-dock-percent { font:600 12px/20px var(--mono); color:var(--fg-a); }
+html[data-form-glass] .timeline-dock-action { border-radius:2px; color:var(--sub); }
+html[data-form-glass] .timeline-dock-action:hover { color:var(--fg-a); background:var(--tint); }
+html[data-form-glass] .timeline-dock .timeline-progress { height:6px; background:var(--rim); border:0; border-radius:1px!important; }
+html[data-form-glass] .timeline-dock .timeline-progress:is([data-status=done],[data-status=active]):not([data-segmented])>span,
+html[data-form-glass] .timeline-dock .timeline-progress>[data-part=done] { background:var(--fg-a); }
+html[data-form-glass] .timeline-dock .timeline-progress>[data-part=active] { background:repeating-linear-gradient(120deg,var(--fg-a) 0 4px,color-mix(in srgb,var(--fg-a) 55%,var(--tile)) 4px 7px); }
+html[data-form-glass] .timeline-dock .timeline-progress>[data-part=pending] { background:transparent; }
+
+/* Native More Tools portal, separate from the left floating dock. */
+html[data-form-glass] [data-sidebar-right-guide] [data-fg-excluded] { display:none!important; }
+html[data-form-glass] .m-moreMenu:has(.fg-guide-options) { background:var(--glass); backdrop-filter:blur(28px) saturate(145%); border:1px solid var(--rim); border-radius:3px; max-height:min(70vh,520px); overflow:auto; }
+.fg-guide-options { width:min(224px,100vw - 52px); padding:4px 0 6px; margin-bottom:4px; border-bottom:1px solid var(--rim); }
+.fg-guide-options strong { display:block; padding:5px 10px 7px; font:600 12px/18px var(--fg-display); color:var(--sub); }
+.fg-guide-options .fg-pin { display:flex; width:100%; align-items:center; justify-content:space-between; gap:12px; border:0; border-radius:3px; padding:8px 10px; background:none; color:var(--text); font:13px/18px var(--fg-body); cursor:pointer; }
+.fg-guide-options .fg-pin span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.fg-guide-options .fg-pin i { flex:none; }
+.fg-guide-options .fg-pin:is(:hover,:focus-visible) { background:var(--tint); }
+.fg-guide-options .fg-pin:focus-visible { outline:1px solid var(--fg-a); outline-offset:-1px; }
+
+/* Composer minimizers, scoped to the current input seat. */
+html[data-form-glass] [data-composer-seat] [data-fg-minimized],
+.fg-mini-tabs:not(:has(button:not([hidden]))),.fg-mini-tabs button[hidden] { display:none!important; }
+.fg-mini-tabs {
+  box-sizing:border-box; display:flex; justify-content:flex-end; gap:4px; flex-wrap:wrap;
+  width:calc(100% - 2 * var(--dsh-composer-side-clearance,16px)); max-width:var(--dsh-composer-card-max-width,100%);
+  margin:0 auto -6px; padding-inline-end:8px; position:relative; z-index:2;
+}
+.fg-mini-tab,.fg-minimize { cursor:pointer; color:var(--fg-a); border:0; background:none; font:600 12px/1 var(--fg-display); }
+.fg-mini-tab {
+  display:flex; align-items:center; gap:7px; height:24px; padding:0 9px; white-space:nowrap; font-variant-numeric:tabular-nums;
+  background:linear-gradient(var(--tint),var(--tint)),var(--glass); border:1px solid var(--edge); border-bottom:0; border-radius:3px 3px 0 0;
+}
+.fg-mini-tab::after { content:''; width:5px; height:5px; border-left:1.5px solid; border-top:1.5px solid; transform:translateY(1px) rotate(45deg); }
+.fg-minimize { flex:none; width:25px; height:25px; padding:0; font:18px/23px var(--mono); color:var(--sub); border-radius:2px; }
+.timeline-dock-bar .fg-minimize { order:0; margin-inline-start:-6px; }
+[data-testid="todo-panel"]:has(>.fg-minimize) { position:relative; }
+[data-testid="todo-panel"]:has(>.fg-minimize) button[aria-expanded] { padding-inline-end:38px; }
+[data-testid="todo-panel"]>.fg-minimize { position:absolute; top:5px; right:6px; }
+.fg-minimize:hover,.fg-mini-tab:hover { color:var(--fg-a); background-color:var(--tint); box-shadow:inset 0 0 0 1px var(--edge); }
+:is(.fg-minimize,.fg-mini-tab):focus-visible { outline:2px solid var(--fg-a); outline-offset:-2px; }
+
+/* Theme completion locally, keeping native warning/error tokens intact. */
+html[data-form-glass] :is(.dsh-timeline,.timeline-task-card) {
+  --dsw-alias-state-success-primary:var(--fg-a); --dsw-alias-state-success-tertiary:var(--tint);
+  --dsw-alias-state-business-primary:var(--fg-a);
+}
+html[data-form-glass] .dsh-timeline [data-status=done] { --timeline-status:var(--fg-a); }
+html[data-form-glass] .dsh-timeline .timeline-progress>[data-part=done] { background:var(--fg-a); }
+html[data-form-glass] .dsh-timeline .timeline-progress>[data-part=active] { background:repeating-linear-gradient(120deg,var(--fg-a) 0 4px,color-mix(in srgb,var(--fg-a) 55%,var(--tile)) 4px 7px); }
