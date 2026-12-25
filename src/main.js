@@ -88,12 +88,14 @@ window.__ModuleLoader__.load({
         open:id => ctx.layout.selectPanel(id),
       }
     }
+    let activePanelId = null
     function Dock({source, renderFactorySlot, usePanelInfo}) {
       const [panels, refresh] = R.useState(source.list)
       const [{tucked,hidden}, save] = R.useState(loadRail)
       const [editing, edit] = R.useState(false)
       const more = R.useRef(null), picker = R.useRef(null), fold = R.useRef(null), edge = R.useRef(null)
       const active = usePanelInfo(s => s.activePanelId)
+      activePanelId = active ?? null
       const pinned = panels.filter(p => !hidden.includes(p.id))
       R.useEffect(() => {
         const update = () => refresh(source.list())
@@ -283,7 +285,7 @@ window.__ModuleLoader__.load({
           where && h('b', {'data-fg-kind':where}, icon(where,13), where === 'ssh' ? 'SSH' : '本地'), h('span',{title:cwd},label), icon('expand')),
         cwd ? h('div', {className:'fg-tree', 'data-files-content':''}, renderFactorySlot('sidebar.files.navigator',{useTabInfo,page:true,onOpen},{fallback:null})) : null))
     }
-    function install(form, workspaces, sessions) {
+    function install(form, workspaces, sessions, selectPanel) {
       const root = document.documentElement
       const style = document.createElement('style'), art = document.createElement('style')
       style.textContent = css
@@ -370,6 +372,12 @@ window.__ModuleLoader__.load({
             sizes.observe(nav); sizes.observe(foot); measure()
           }
         }
+        const brand = rail.querySelector('button[class*="_brand"]')
+        if (brand) {
+          if (brand.getAttribute('aria-label') !== '返回当前会话') brand.setAttribute('aria-label','返回当前会话')
+          if (brand.hasAttribute('aria-keyshortcuts')) brand.removeAttribute('aria-keyshortcuts')
+          if (brand.hasAttribute('title')) brand.removeAttribute('title')
+        }
         if (!area) return
         const kinds = new Map(), parents = new Map()
         for (const item of workspaces.getSnapshot()?.items || []) {
@@ -398,11 +406,11 @@ window.__ModuleLoader__.load({
         area.toggleAttribute('data-fg-empty', filter !== 'all' && empty)
       }
       function queue() { if (!pending) pending = requestAnimationFrame(scan) }
-      const mount = '[data-sidebar-scrollport],.fg-stack,.fg-settings'
+      const mount = '[data-sidebar-scrollport],.fg-stack,.fg-settings,button[class*="_brand"]'
       const observer = new MutationObserver(records => {
-        if (records.some(rec => rec.attributeName === 'data-sidebar-scrollport' || rec.target.closest?.('[data-sidebar-scrollport]') || (rail && (!rail.isConnected || !nav.isConnected || !foot.isConnected)) || [...rec.addedNodes,...rec.removedNodes].some(n => n.nodeType === 1 && (n.matches(mount) || n.querySelector(mount))))) queue()
+        if (records.some(rec => rec.attributeName === 'data-sidebar-scrollport' || rec.target?.matches?.('button[class*="_brand"]') || rec.target.closest?.('[data-sidebar-scrollport]') || (rail && (!rail.isConnected || !nav.isConnected || !foot.isConnected)) || [...rec.addedNodes,...rec.removedNodes].some(n => n.nodeType === 1 && (n.matches(mount) || n.querySelector(mount))))) queue()
       })
-      observer.observe(document.body, { childList:true, subtree:true, attributes:true, attributeFilter:['data-sidebar-scrollport','data-row-key'] })
+      observer.observe(document.body, { childList:true, subtree:true, attributes:true, attributeFilter:['data-sidebar-scrollport','data-row-key','aria-label'] })
       let lightFrame, point
       function clear() {
         resetTile()
@@ -443,6 +451,14 @@ window.__ModuleLoader__.load({
         if (reduced.matches || e.pointerType === 'touch') return
         point = e; if (!lightFrame) lightFrame = requestAnimationFrame(shine)
       }
+      function brandClick(e) {
+        const logo = e.target.closest?.('button[class*="_brand"]')
+        if (!logo || !logo.closest?.('[data-fg-rail]')) return
+        // Intercept the native new-session click in capture phase.
+        e.preventDefault(); e.stopImmediatePropagation(); hide()
+        if (activePanelId) selectPanel(null)
+      }
+      document.addEventListener('click',brandClick,true)
       document.addEventListener('pointermove',move,{passive:true})
       document.addEventListener('pointerleave',clear)
       const off = [form.subscribe(paint),workspaces.subscribe(queue),sessions.subscribe(queue)]
@@ -450,6 +466,7 @@ window.__ModuleLoader__.load({
       return () => {
         off.forEach(stop => stop()); sizes.disconnect(); observer.disconnect()
         cancelAnimationFrame(pending); cancelAnimationFrame(lightFrame)
+        document.removeEventListener('click',brandClick,true)
         document.removeEventListener('pointermove',move); document.removeEventListener('pointerleave',clear)
         clear(); detach()
         hide(); tip.remove(); for (const [event,listener] of events) document.removeEventListener(event,listener,true)
@@ -463,7 +480,7 @@ window.__ModuleLoader__.load({
         const form = preferences(ctx.theme)
         const shortcuts = ctx.get('shortcuts')
         ctx.on('theme/change', () => form.sync())
-        ctx.effect(() => install(form,ctx.get('workspaces').list,ctx.get('sessions').list), 'FORM surfaces')
+        ctx.effect(() => install(form,ctx.get('workspaces').list,ctx.get('sessions').list,id => ctx.layout.selectPanel(id)), 'FORM surfaces')
         const add = (name, options, component) => ctx.slots.inject(name, () => ctx.slots.register({ name, ...options },component))
         const source = railSource(ctx)
         add('conversation.input.dock',{id:'form.mini.tabs',order:100},MiniTabs)

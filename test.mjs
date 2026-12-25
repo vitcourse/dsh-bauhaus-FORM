@@ -119,3 +119,31 @@ console.log('Guide toggle, fixed file browser, persistence and progress style OK
  assert.equal(bar.children.length+todo.children.length+strip.children.length,0)
  console.log('Mini tabs: minimize, restore, panel replacement and cleanup OK')
 }
+
+
+// Logo returns from an open panel to the current session and never creates one.
+{
+ const listeners={}, previousDocument=globalThis.document, previousMO=globalThis.MutationObserver, previousRO=globalThis.ResizeObserver, previousMM=globalThis.matchMedia, previousRAF=globalThis.requestAnimationFrame, previousCAF=globalThis.cancelAnimationFrame, layoutEffect=react.useLayoutEffect
+ const node=()=>({style:{setProperty(){},removeProperty(){}},classList:{contains:()=>false},dataset:{},setAttribute(){},removeAttribute(){},hasAttribute:()=>false,getAttribute:()=>null,append(){},remove(){},contains:()=>false,querySelector:()=>null,querySelectorAll:()=>[],closest:()=>null,isConnected:true})
+ globalThis.document={documentElement:{dataset:{}},head:node(),body:node(),createElement:node,addEventListener:(n,f)=>{listeners[n]=f},removeEventListener:(n,f)=>{if(listeners[n]===f)delete listeners[n]},querySelectorAll:()=>[],querySelector:()=>null}
+ globalThis.matchMedia=()=>({matches:true})
+ globalThis.ResizeObserver=class{observe(){}disconnect(){}}; globalThis.MutationObserver=class{observe(){}disconnect(){}}
+ globalThis.requestAnimationFrame=()=>1; globalThis.cancelAnimationFrame=()=>{}
+ let disposed, panelId='plugins', returned=[], blocked=0
+ const selectPanel=id=>{returned.push(id);panelId=id}
+ react.useLayoutEffect=fn=>fn()
+ const dockView=slots.get('shell.overlay'), draw=()=>dockView.c({...dockView.inject(),usePanelInfo:fn=>fn({activePanelId:panelId}),renderFactorySlot:()=>null})
+ draw()
+ const store={getSnapshot:()=>({items:[]}),subscribe:()=>()=>{}}
+ const effectCtx={...ctx,on:()=>{},effect:f=>{disposed=f()},get:k=>k==='workspaces'?{list:store}:k==='sessions'?{list:store}:{registry:{invoke(){}}},layout:{selectPanel}}
+ api.apply(effectCtx)
+ const logo={closest:q=>q==='[data-fg-rail]'?{}:q==='button[class*="_brand"]'?logo:null}, ev=()=>({target:logo,preventDefault(){},stopImmediatePropagation(){blocked++}})
+ listeners.click(ev()); assert.deepEqual(returned,[null]); assert.equal(panelId,null); assert.equal(blocked,1)
+ draw() // React re-renders Dock after panel selection changes.
+ listeners.click(ev()); assert.deepEqual(returned,[null]); assert.equal(blocked,2)
+ panelId='plugins'; draw(); listeners.click(ev()); assert.deepEqual(returned,[null,null]); assert.equal(panelId,null); disposed()
+ assert.equal(listeners.click,undefined)
+ react.useLayoutEffect=layoutEffect; globalThis.document=previousDocument; globalThis.MutationObserver=previousMO; globalThis.ResizeObserver=previousRO
+ globalThis.matchMedia=previousMM; globalThis.requestAnimationFrame=previousRAF; globalThis.cancelAnimationFrame=previousCAF
+ console.log('Logo returns to current session only when a panel is open, and restores on dispose OK')
+}

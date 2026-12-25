@@ -23,6 +23,7 @@ Light green | Gray orange
 ## Highlights
 
 - **Bauhaus geometry and frosted glass.** Blocks, rules and a geometric wordmark meet translucent frosted surfaces, fine grain, bevel highlights and a pointer-following sheen. The FORM wordmark follows the accent, with inverted color where it crosses a rectangular boundary.
+- **Logo returns to the current session.** Clicking the top-left logo while a panel such as Plugins is open returns to the current session without creating a new one; clicking it while already in a session does nothing.
 - **Independent value and hue.** Three value keys choose light porcelain, silver mist or ink black. Three hue keys choose emerald, iris or citrus: nine palettes in total. Porcelain and mist use the host's light scheme; ink uses the dark scheme.
 - **Local and SSH make distinct.** Filter workspaces by All / Local / SSH; press the active choice again to show everything. Workspaces carry a Local or SSH badge and remote sessions use a diagonal arrow. Filtering never changes connections or session directories.
 - **Independent floating rail.** Collapsing the workspace leaves the rail available. Use its top arrow to tuck it away and click the translucent tab midway down the left edge to bring it back.
