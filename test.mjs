@@ -69,6 +69,14 @@ assert.deepEqual(draw(true).labels,['Beta','Gamma']);assert.ok(draw().tucked)
 clickDock('展开悬浮栏');assert.equal(draw().tucked,false)
 clickDock('更多 · 管理固定图标');clickDock('固定Beta');clickDock('固定Gamma')
 assert.deepEqual(draw().labels,[]);clickDock('全部固定');assert.deepEqual(draw().labels,['Renamed','Beta','Gamma'])
+const dragView=draw(), dataTransfer={setData(){}}
+dragView.find('Gamma').onDragStart({dataTransfer})
+dragView.find('Renamed').onDrop({preventDefault(){},currentTarget:{dataset:{}}})
+assert.deepEqual(draw().labels,['Gamma','Renamed','Beta'])
+assert.deepEqual(draw(true).labels,['Gamma','Renamed','Beta'])
+draw().find('Gamma').onKeyDown({altKey:true,key:'ArrowDown',preventDefault(){},stopPropagation(){}})
+assert.deepEqual(draw().labels,['Renamed','Gamma','Beta'])
+clickDock('更多 · 管理固定图标');clickDock('恢复默认材质和顺序');assert.deepEqual(draw().labels,['Renamed','Beta','Gamma'])
 values.set('dsh.form.glass.rail.v1','{invalid');assert.equal(draw(true).tucked,false)
 console.log('Dock navigation, unpinned launch, reload, renamed/new plugins, empty rail, reset and damaged preferences OK')
 
@@ -100,10 +108,13 @@ console.log('Guide toggle, fixed file browser, persistence and progress style OK
    remove(){if(this.parentNode)this.parentNode.children=this.parentNode.children.filter(x=>x!==this);this.parentNode=null},
    setAttribute(){},removeAttribute(){this.small=false},toggleAttribute(_,small){this.small=small},focus(){}})
  const strip=el(), bar=el(), timeline=el(), todo=el()
- timeline.querySelector=q=>q==='.timeline-dock-bar'?bar:{textContent:'64%'}
+ const meter={textContent:'64%',getAttribute(k){return this[k]},setAttribute(k,v){this[k]=v},removeAttribute(k){delete this[k]}}
+ const stat={...meter,textContent:'3.4M tok · 缓存命中 77%'}
+ bar.dataset={status:'active'}
+ timeline.querySelector=q=>q==='.timeline-dock-bar'?bar:meter
  todo.querySelector=()=>({textContent:'2/3'})
  let tasks=todo
- strip.closest=()=>({querySelector:q=>q==='.timeline-dock'?timeline:tasks})
+ strip.closest=()=>({querySelectorAll:()=>[stat],querySelector:q=>q==='.timeline-dock'?timeline:tasks})
  react.useRef=()=>({current:strip}); react.useLayoutEffect=f=>{mount=f}
  globalThis.document={createElement:el}
  globalThis.MutationObserver=class {constructor(fn){refresh=fn} observe(){} disconnect(){}}
@@ -115,7 +126,15 @@ console.log('Guide toggle, fixed file browser, persistence and progress style OK
  click(strip.children[0]); assert.equal(timeline.small,false); assert.equal(todo.small,true)
  tasks=null; refresh(); assert.equal(strip.children[1].hidden,true)
  tasks=todo; refresh(); assert.equal(todo.small,false)
- click(bar.children[0]); dispose(); assert.equal(timeline.small,false)
+ assert.equal(stat['data-fg-reading'],'命中 77%')
+ meter.textContent='67.23%';refresh();assert.equal(meter['data-fg-percent'],'67.2%')
+ bar.dataset.status='done';meter.textContent='100.00%';refresh()
+ assert.equal(strip.children[0].textContent,'时间线 100%');assert.equal(timeline.small,true)
+ click(strip.children[0]);refresh();assert.equal(timeline.small,false)
+ bar.dataset.status='active';meter.textContent='0.00%';refresh();assert.equal(timeline.small,false)
+ bar.dataset.status='done'; refresh();assert.equal(timeline.small,true)
+ bar.dataset.status='active';refresh();assert.equal(timeline.small,false)
+ click(bar.children[0]); dispose();assert.equal(stat['data-fg-reading'],undefined);assert.equal(meter['data-fg-percent'],undefined); assert.equal(timeline.small,false)
  assert.equal(bar.children.length+todo.children.length+strip.children.length,0)
  console.log('Mini tabs: minimize, restore, panel replacement and cleanup OK')
 }
@@ -136,14 +155,101 @@ console.log('Guide toggle, fixed file browser, persistence and progress style OK
  draw()
  const store={getSnapshot:()=>({items:[]}),subscribe:()=>()=>{}}
  const effectCtx={...ctx,on:()=>{},effect:f=>{disposed=f()},get:k=>k==='workspaces'?{list:store}:k==='sessions'?{list:store}:{registry:{invoke(){}}},layout:{selectPanel}}
+ const headerTabs=[{id:'chat',label:'对话'},{id:'report',label:'上下文'},{id:'context',label:'上下文'}]
+ const tabButtons=headerTabs.map(t=>({textContent:t.label,toggleAttribute(key,on){assert.equal(key,'data-fg-stats');this.stats=on}}))
+ const strip={querySelectorAll:()=>tabButtons}
+ document.querySelectorAll=q=>q==='[data-conversation-tabs]'?[strip]:[]
+ const observable=value=>({getSnapshot:()=>value,subscribe(fn){this.changed=fn;return ()=>{delete this.changed}}})
+ const pins=[], hooks={conversationViews:observable(headerTabs),entryActions:observable(true),entryPins:observable(pins)}
+ const registered={'conversation.view':[{module:'dsh-context',options:{id:'context'}}],
+   'conversation.session.header':[{module:'@deepseek-ai/dsh-client-ui-conversation',inject:()=>({hooks})}]}
+ effectCtx.slots={...ctx.slots,entriesOfSlot:key=>registered[key]||[]}
  api.apply(effectCtx)
+ const flags=()=>tabButtons.map(t=>t.stats)
+ assert.deepEqual(flags(),[false,false,true])
+ headerTabs.push(headerTabs.splice(1,1)[0]); hooks.conversationViews.changed()
+ assert.deepEqual(flags(),[false,true,false])
+ pins.push('context');tabButtons.pop();hooks.entryPins.changed();assert.deepEqual(flags(),[false,false])
+ pins.pop();hooks.entryPins.changed();assert.deepEqual(flags(),[false,true])
  const logo={closest:q=>q==='[data-fg-rail]'?{}:q==='button[class*="_brand"]'?logo:null}, ev=()=>({target:logo,preventDefault(){},stopImmediatePropagation(){blocked++}})
  listeners.click(ev()); assert.deepEqual(returned,[null]); assert.equal(panelId,null); assert.equal(blocked,1)
  draw() // React re-renders Dock after panel selection changes.
  listeners.click(ev()); assert.deepEqual(returned,[null]); assert.equal(blocked,2)
  panelId='plugins'; draw(); listeners.click(ev()); assert.deepEqual(returned,[null,null]); assert.equal(panelId,null); disposed()
+ assert.deepEqual(flags(),[false,false]);assert.equal(hooks.entryPins.changed,undefined)
+ console.log('Context dashboard label follows source, reorder, hidden and overflow tabs; cleanup OK')
  assert.equal(listeners.click,undefined)
  react.useLayoutEffect=layoutEffect; globalThis.document=previousDocument; globalThis.MutationObserver=previousMO; globalThis.ResizeObserver=previousRO
  globalThis.matchMedia=previousMM; globalThis.requestAnimationFrame=previousRAF; globalThis.cancelAnimationFrame=previousCAF
  console.log('Logo returns to current session only when a panel is open, and restores on dispose OK')
 }
+
+// Five actions and More balance into two rows, but shrink with the guide.
+{
+ const prevRef=react.useRef,prevEffect=react.useLayoutEffect,prevMO=globalThis.MutationObserver,prevRO=globalThis.ResizeObserver
+ let resize,cleanup,menuOpen=false,changed
+ const vars=new Map(),cells=Array.from({length:5},(_,i)=>({dataset:{sidebarRightGuideEntry:String(i)},closest:()=>null,toggleAttribute(){}}))
+ const guideNode={clientWidth:386,style:{setProperty:(k,v)=>vars.set(k,v),removeProperty:k=>vars.delete(k)},
+   querySelector:q=>q.includes('aria-expanded')&&!menuOpen?null:{},querySelectorAll:q=>q==='[data-sidebar-right-guide-entry]'?cells:[]}
+ react.useRef=()=>({current:{closest:()=>guideNode}});react.useLayoutEffect=f=>{cleanup=f()}
+ globalThis.ResizeObserver=class {constructor(f){resize=f} observe(){}disconnect(){}}
+ globalThis.MutationObserver=class {constructor(fn){changed=fn}observe(){}disconnect(){}}
+ const dial=desk({sessionId:'s',useSessions:fn=>fn({byId:{}}),useTabInfo:()=>({panel:{},tab:{}})}).body[0].tag
+ dial()
+ const layout=()=>[vars.get('--fg-cols'),vars.get('--fg-rows')]
+ assert.deepEqual(layout(),[3,2])
+ guideNode.clientWidth=226;resize();assert.deepEqual(layout(),[2,3])
+ guideNode.clientWidth=760;resize();assert.deepEqual(layout(),[3,2])
+ menuOpen=true;cells.splice(3);resize();assert.deepEqual(layout(),[3,2])
+ menuOpen=false;changed();assert.deepEqual(layout(),[4,1])
+ cleanup();assert.equal(vars.size,0)
+ react.useRef=prevRef;react.useLayoutEffect=prevEffect;globalThis.ResizeObserver=prevRO;globalThis.MutationObserver=prevMO
+ console.log('Balanced six-action guide, narrow layout, changing count and disposal OK')
+}
+assert.match(geometry,/\[data-trigger-menu\]\s*\{[^}]*--dsw-menu-surface-fill:var\(--tile\)[^}]*background:var\(--tile\)/)
+assert.ok(geometry.includes('--thumb:calc(var(--track-h) - 4px)') && geometry.includes('inset:2px auto auto 2px'))
+console.log('Opaque trigger menu and inset switch dimensions OK')
+
+// Start page: the SSH branch must never render the local mirror navigator.
+{
+  window.location={protocol:'dsh-app:'}
+  const cwd='C:/me/remote-workspaces/ubuntu/项目', requests=[]
+  let opened, localCalls=0
+  const home=(root,visible=true)=>desk({sessionId:'sid',useSessions:fn=>fn({byId:{sid:{cwd:root}}}),
+    useTabInfo:()=>({panel:{id:'dock'},tab:{visible,actions:{openResource:a=>opened=a}}}),renderFactorySlot:(name,props)=>name==='sidebar.files.tree'?props:++localCalls})
+  home('/local');home(cwd,false)
+  const level=home(cwd).body[1].body[1].body[0]
+  assert.equal(localCalls,1)
+  const fetchBefore=globalThis.fetch
+  globalThis.fetch=async (url,opts)=>{
+    const u=new URL(url,'https://example.invalid'); requests.push(u)
+    assert.equal(u.searchParams.get('sessionId'),'sid');assert.equal(u.searchParams.get('local'),cwd)
+    assert.equal(opts.cache,'no-store')
+    return {ok:true,json:async()=>u.pathname.endsWith('/resolve-mirror')?{remotePath:'/项目'}:
+      {bound:true,items:[{name:'a #.py',type:'file'},{name:'子目录',type:'dir'},{name:'.gitignore',type:'file'}]}}
+  }
+  const draw=props=>{cursor=0;effects=[];return props.tag(props)}
+  state=[]; draw(level); const stop=effects[0]();await new Promise(setImmediate)
+  assert.deepEqual(requests.map(u=>u.pathname),['/api/dsh-remote/resolve-mirror','/api/dsh-remote/ls'])
+  const tree=()=>draw(level).body[1].body[0]
+  const root=tree();assert.equal(root.entries.length,3)
+  const folder=root.entries.find(e=>e.meta.kind==='directory')
+  assert.equal(folder.meta.remote,'/项目/子目录');assert.equal(requests.length,2)
+  root.onOpen(root.entries.find(e=>e.name.endsWith('.py')))
+  assert.equal(opened,'dsh-resource://dsh-remote/sid/'+encodeURIComponent('/项目/a #.py'))
+  root.onToggle(folder,true);await new Promise(setImmediate)
+  assert.equal(requests[2].searchParams.get('path'),'/项目/子目录')
+  assert.deepEqual(tree().expanded,[folder.path]);assert.equal(tree().entries.length,6)
+  tree().onToggle(folder,false);assert.equal(tree().entries.length,3)
+  tree().onToggle(folder,true);tree().onToggle(folder,false);await new Promise(setImmediate)
+  assert.deepEqual(tree().expanded,[])
+  draw(level).body[0].onClick();stop();await new Promise(setImmediate)
+  assert.equal(tree().directories[''].loading,true)
+  globalThis.fetch=fetchBefore
+  console.log('SSH guide routing, lazy children, hidden files, resource URLs and cancellation OK')
+}
+
+assert.match(geometry,/data-sidebar-collapsed\] > \.m-centerCol\s*\{[^}]*padding-inline-start:var\(--fg-gutter\)/)
+assert.doesNotMatch(geometry,/\.fg-pin[^{}]*\{[^}]*url\(/)
+assert.match(geometry,/\.fg-pin\[aria-checked=true\] i::after\s*\{[^}]*translateX/)
+console.log('Dock ordering, stable open menu, completed timeline, compact stats and plain sliders OK')

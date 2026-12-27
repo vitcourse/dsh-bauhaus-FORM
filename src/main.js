@@ -12,6 +12,7 @@ window.__ModuleLoader__.load({
       orange: ['#922e00', '#ff783e', '#007dff', '#782200'],
     }
     const shapes = {
+      refresh:'M20 10a8 8 0 1 0 0 5M20 4v6h-6',
       light: 'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0',
       mist: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 3v18M8 5v14M5 8v8',
       dark: 'M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z',
@@ -71,7 +72,9 @@ window.__ModuleLoader__.load({
     function loadRail() {
       let data
       try { data = JSON.parse(localStorage.getItem(railKey)) } catch {}
-      return { tucked:data?.tucked === true, hidden:Array.isArray(data?.hidden) ? data.hidden.filter(id => typeof id === 'string') : [] }
+      const ids = value => Array.isArray(value) ? [...new Set(value.filter(id => typeof id === 'string'))] : []
+      const range = n => Number.isFinite(n) ? Math.max(0,Math.min(100,n)) : 50
+      return { order:ids(data?.order), opacity:range(data?.opacity), grain:range(data?.grain), tucked:data?.tucked === true, hidden:ids(data?.hidden) }
     }
     // Read the same list and localized labels as the native sidebar. Keep pin choices
     // local to FORM, keyed by registration id (not display text or icon position).
@@ -91,12 +94,40 @@ window.__ModuleLoader__.load({
     let activePanelId = null
     function Dock({source, renderFactorySlot, usePanelInfo}) {
       const [panels, refresh] = R.useState(source.list)
-      const [{tucked,hidden}, save] = R.useState(loadRail)
+      const [prefs, save] = R.useState(loadRail)
+      const {tucked,hidden,order,opacity,grain} = prefs
+      const drag = R.useRef(null)
       const [editing, edit] = R.useState(false)
       const more = R.useRef(null), picker = R.useRef(null), fold = R.useRef(null), edge = R.useRef(null)
       const active = usePanelInfo(s => s.activePanelId)
       activePanelId = active ?? null
-      const pinned = panels.filter(p => !hidden.includes(p.id))
+      const rank = new Map(order.map((id,i) => [id,i]))
+      const sorted = [...panels].sort((a,b) => (rank.get(a.id) ?? order.length) - (rank.get(b.id) ?? order.length))
+      const pinned = sorted.filter(p => !hidden.includes(p.id))
+      function reorder(from,to) {
+        const ids = sorted.map(p => p.id), a = ids.indexOf(from), b = ids.indexOf(to)
+        if (a < 0 || b < 0 || a === b) return
+        ids.splice(a,1); ids.splice(b,0,from)
+        save(prev => ({...prev,order:ids}))
+      }
+      function dragProps(id) {
+        return { draggable:true, 'aria-keyshortcuts':'Alt+ArrowUp Alt+ArrowDown',
+          onDragStart:e => { drag.current=id; e.dataTransfer.effectAllowed='move'; e.dataTransfer.setData('application/x-form-pin',id) },
+          onDragOver:e => { if (drag.current) { e.preventDefault(); e.dataTransfer.dropEffect='move'; e.currentTarget.dataset.fgDrop='' } },
+          onDragLeave:e => { delete e.currentTarget.dataset.fgDrop },
+          onDrop:e => { if (!drag.current) return; e.preventDefault(); delete e.currentTarget.dataset.fgDrop; reorder(drag.current,id); drag.current=null },
+          onDragEnd:() => { drag.current=null },
+          onKeyDown:e => {
+            if (!e.altKey || !['ArrowUp','ArrowDown'].includes(e.key)) return
+            e.preventDefault(); e.stopPropagation()
+            reorder(id,pinned[pinned.findIndex(p=>p.id===id)+(e.key==='ArrowUp'?-1:1)]?.id)
+          }}
+      }
+      function slider(label,key,value) {
+        return h('label',null,label,h('input',{type:'range',min:0,max:100,step:5,value,onChange:e=>{
+          const next = Number(e.target.value); save(prev=>({...prev,[key]:next}))
+        }}),h('output',null,value))
+      }
       R.useEffect(() => {
         const update = () => refresh(source.list())
         const off = source.subscribe(update); update(); return off
@@ -107,10 +138,17 @@ window.__ModuleLoader__.load({
         return () => { delete root.dataset.fgDock }
       },[tucked])
       R.useEffect(() => {
-        try { localStorage.setItem(railKey,JSON.stringify({tucked,hidden})) } catch {}
-      },[tucked,hidden])
+        try { localStorage.setItem(railKey,JSON.stringify(prefs)) } catch {}
+      },[prefs])
+      R.useLayoutEffect(() => {
+        const style = document.documentElement.style
+        if (!style) return
+        style.setProperty('--fg-alpha-shift',(opacity-50)*.007)
+        style.setProperty('--fg-grain-opacity',grain*.0024)
+        return () => { style.removeProperty('--fg-alpha-shift'); style.removeProperty('--fg-grain-opacity') }
+      },[opacity,grain])
       function toggle() {
-        edit(false); save({tucked:!tucked,hidden})
+        edit(false); save({...prefs,tucked:!tucked})
         const target = tucked ? fold : edge
         requestAnimationFrame(() => target.current?.focus({preventScroll:true}))
       }
@@ -142,18 +180,21 @@ window.__ModuleLoader__.load({
           h('div',{className:'fg-stack'},
             button('收起悬浮栏',{className:'fg-fold',ref:fold,onClick:toggle,'aria-expanded':true},icon('fold',14)),
             h('nav',{'aria-label':'固定插件',className:'fg-pins'},...pinned.map(({id,label}) =>
-              button(label,{key:id,onClick:() => source.open(active === id ? null : id),'aria-current':id === active ? 'page' : undefined},glyph(id,17)))),
+              button(label,{key:id,...dragProps(id),onClick:() => source.open(active === id ? null : id),'aria-current':id === active ? 'page' : undefined},glyph(id,17)))),
             button('更多 · 管理固定图标',{ref:more,className:'fg-more','aria-expanded':editing,'aria-haspopup':'dialog',onClick:() => edit(!editing)},icon('apps',17)))),
         button('展开悬浮栏',{ref:edge,className:'fg-edge',onClick:toggle,'aria-expanded':false,title:'展开悬浮栏'},icon('fold',14)),
         editing && h('section',{className:'fg-picker',ref:picker,role:'dialog','aria-label':'管理固定图标'},
           h('header',null,h('strong',null,'固定到悬浮栏'),h('span',null,pinned.length+' / '+panels.length),button('关闭',{onClick:dismiss},icon('close',15))),
-          h('div',{className:'fg-choices'},...panels.map(({id,label}) => {
+          h('div',{className:'fg-choices'},...sorted.map(({id,label}) => {
             const on = !hidden.includes(id)
             return h('div',{key:id,className:'fg-choice'},
               button('打开'+label,{className:'fg-launch',title:'打开'+label,onClick:() => { dismiss(); source.open(id) }},glyph(id,16),h('span',null,label)),
               button('固定'+label,{className:'fg-pin',role:'switch','aria-checked':on,title:(on?'取消固定':'固定')+label,onClick:() => pin(id)},h('i',null)))
           })),
-          h('footer',null,h('span',null,'点名称打开 · 右侧开关固定'),button('全部固定',{disabled:pinned.length === panels.length,onClick:() => save({tucked,hidden:hidden.filter(id => !panels.some(p => p.id === id))})},'全部固定'))))
+          h('details',{className:'fg-material'},h('summary',null,'玻璃与排序'),
+            slider('不透明度','opacity',opacity),slider('颗粒强度','grain',grain),
+            h('div',null,'拖动常驻图标或 Alt + ↑ ↓',button('恢复默认材质和顺序',{onClick:()=>save({...prefs,opacity:50,grain:50,order:[]})},'重置'))),
+          h('footer',null,h('span',null,'点名称打开 · 右侧开关固定'),button('全部固定',{disabled:pinned.length === panels.length,onClick:() => save({...prefs,hidden:hidden.filter(id => !panels.some(p => p.id === id))})},'全部固定'))))
     }
     // Guide pins in DSH 0.4 are session-only. Keep FORM's visibility by
     // tab kind, the stable identifier exposed on the native guide buttons.
@@ -206,7 +247,10 @@ window.__ModuleLoader__.load({
           }
           const minus = make('最小化','fg-minimize'), tab = make('恢复','fg-mini-tab')
           minus.textContent = '−'; tab.hidden = true; strip.append(tab)
-          let panel, minimized = false
+          let panel, minimized = false, wasDone = false, percentNode, title
+          function clearPercent() {
+            percentNode?.removeAttribute?.('data-fg-percent'); percentNode = null
+          }
           function show(small) {
             minimized = small
             panel?.toggleAttribute('data-fg-minimized',small)
@@ -218,22 +262,49 @@ window.__ModuleLoader__.load({
             const next = seat.querySelector(selector)
             if (panel !== next) {
               panel?.removeAttribute('data-fg-minimized'); minus.remove(); panel = next
+              wasDone = false; clearPercent()
               if (!panel) minimized = false
               show(minimized)
             }
             if (!panel) return
             const host = anchor ? panel.querySelector(anchor) : panel
             if (host && minus.parentNode !== host) host.append(minus)
-            const value = panel.querySelector(progress)?.textContent.trim()
+            const meter = panel.querySelector(progress)
+            let value = meter?.textContent.trim()
+            if (anchor && host) {
+              const done = host.dataset?.status === 'done'
+              const nextTitle = host.querySelector?.('.timeline-dock-title')?.textContent
+              if (done && (!wasDone || title !== nextTitle)) show(true)
+              if (!done && wasDone) show(false)
+              wasDone = done; title = nextTitle
+              if (percentNode !== meter) { clearPercent(); percentNode = meter }
+              const match = value?.match(/^(\d+(?:[.,]\d+)?)\s*%$/)
+              if (match) {
+                const n = Number(match[1].replace(',','.'))
+                value = (done ? 100 : Math.min(n < 100 ? 99.9 : 100, Math.round(n*10)/10))+'%'
+                if (meter.getAttribute('data-fg-percent') !== value) meter.setAttribute('data-fg-percent',value)
+              } else clearPercent()
+            }
+            if (anchor && title) tab.title = '恢复时间线 · '+title
             const text = value ? label+' '+value : label
             if (tab.textContent !== text) tab.textContent = text
           }
-          return {sync,dispose() { show(false); minus.remove(); tab.remove() }}
+          return {sync,dispose() { clearPercent(); show(false); minus.remove(); tab.remove() }}
         })
-        const refresh = () => entries.forEach(entry => entry.sync())
+        // Preserve native text, accessible names and the detailed statistics dialog.
+        const stats = '[data-composer-stat] [class*="_pill"] > [class*="_label"]'
+        function refresh() {
+          entries.forEach(entry => entry.sync())
+          for (const el of seat.querySelectorAll?.(stats) || []) {
+            const parts = el.textContent.split('·')
+            if (parts.length !== 2) { el.removeAttribute('data-fg-reading'); continue }
+            const detail = parts[1].trim().replace(/^缓存命中\s*/, '命中 ')
+            if (el.getAttribute('data-fg-reading') !== detail) el.setAttribute('data-fg-reading',detail)
+          }
+        }
         const observer = new MutationObserver(refresh)
-        refresh(); observer.observe(seat,{subtree:true,childList:true,characterData:true})
-        return () => { observer.disconnect(); entries.forEach(entry => entry.dispose()) }
+        refresh(); observer.observe(seat,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['data-status']})
+        return () => { observer.disconnect(); seat.querySelectorAll?.('[data-fg-reading]').forEach(el=>el.removeAttribute('data-fg-reading')); entries.forEach(entry => entry.dispose()) }
       },[session.id])
       return h('div',{ref,className:'fg-mini-tabs',role:'group','aria-label':'已最小化的面板'})
     }
@@ -243,6 +314,8 @@ window.__ModuleLoader__.load({
         const guide = ref.current.closest('[data-sidebar-right-guide]')
         if (!guide) return
         function layout() {
+          // The portal follows its trigger. Keep the grid stable until the menu closes.
+          if (guide.querySelector('[class*="_moreAnchor"] [aria-haspopup="menu"][aria-expanded="true"]')) return
           let count = guide.querySelector('[class*="_moreAnchor"]') ? 1 : 0
           for (const button of guide.querySelectorAll('[data-sidebar-right-guide-entry]')) {
             const cell = button.closest('[class*="_entryCell"]') || button
@@ -250,13 +323,14 @@ window.__ModuleLoader__.load({
             cell.toggleAttribute('data-fg-excluded',hide)
             if (!hide) count++
           }
-          const cols = Math.max(1, Math.min(count, Math.floor((guide.clientWidth-16)/84)))
+          const capacity = Math.max(1, Math.floor((guide.clientWidth-16)/84))
+          const cols = Math.min(capacity, count === 6 ? 3 : Math.max(1,count))
           guide.style.setProperty('--fg-cols',cols)
           guide.style.setProperty('--fg-rows',Math.max(1, Math.ceil(count / cols)))
         }
         const ro = new ResizeObserver(layout), mo = new MutationObserver(layout)
         const off = subscribeGuide(layout)
-        ro.observe(guide); mo.observe(guide,{childList:true}); layout()
+        ro.observe(guide); mo.observe(guide,{childList:true,subtree:true,attributes:true,attributeFilter:['aria-expanded']}); layout()
         return () => { off(); ro.disconnect(); mo.disconnect(); guide.querySelectorAll('[data-fg-excluded]').forEach(el => el.removeAttribute('data-fg-excluded')); guide.style.removeProperty('--fg-cols'); guide.style.removeProperty('--fg-rows') }
       },[])
       const [time, refresh] = R.useState(() => new Date())
@@ -270,6 +344,73 @@ window.__ModuleLoader__.load({
         h('strong', null, two(time.getHours())+':'+two(time.getMinutes())),
         h('span', null, `${two(time.getMonth()+1)} / ${two(time.getDate())}　周${'日一二三四五六'[time.getDay()]}`))
     }
+    // Same mount and resource scheme as dsh-remote. Never list the active
+    // machine without a session binding, or fall back to the partial mirror.
+    async function sshGet(route, query, signal) {
+      const base = window.location.protocol === 'dsh-app:' ? '/api/' : new URL('.', document.baseURI).pathname
+      const response = await fetch(base + 'dsh-remote/' + route + '?' + new URLSearchParams(query), {signal, cache:'no-store'})
+      const data = await response.json().catch(() => null)
+      if (!response.ok || !data || data.error) throw new Error(data?.error || '远程文件服务不可用')
+      return data
+    }
+    // The native tree uses slash-separated view keys. Keep the actual SSH
+    // address separate so Windows servers also open the original path.
+    function SshTree({sessionId,cwd,onOpen,renderFactorySlot}) {
+      const [levels,setLevels] = R.useState(new Map())
+      const [requests] = R.useState(() => new Map())
+      function cancel(key) {
+        for (const [id,controller] of requests) if (id === key || id.startsWith(key+'/')) {
+          controller.abort(); requests.delete(id)
+        }
+      }
+      function load(key,path) {
+        cancel(key)
+        const controller = new AbortController(), signal = controller.signal
+        requests.set(key,controller)
+        setLevels(old => {
+          const next = new Map(old)
+          for (const id of old.keys()) if (id.startsWith(key+'/')) next.delete(id)
+          return next.set(key,{loading:true})
+        })
+        function finish(value) {
+          if (signal.aborted) return
+          requests.delete(key)
+          setLevels(old => new Map(old).set(key,value))
+        }
+        async function read() {
+          if (!sessionId) throw new Error('未选择 SSH 会话')
+          const query = /^(ssh|dshremote):\/\//i.test(cwd) ? {sessionId} : {sessionId,local:cwd}
+          const root = path ?? (await sshGet('resolve-mirror',query,signal)).remotePath
+          if (!root) throw new Error('未找到此会话绑定的远程目录')
+          const data = await sshGet('ls',{...query,path:root},signal)
+          if (data.missing || !Array.isArray(data.items) || data.bound === false) throw new Error('远程目录不存在或会话未绑定')
+          const entries = data.items.filter(i => i.name && i.name !== '.' && i.name !== '..').map(i => ({
+            name:i.name, path:key+'/'+i.name, meta:{kind:i.type==='dir'?'directory':'file',
+              remote:i.path || root.replace(/[\\/]+$/, '') + '/' + i.name}
+          }))
+          finish({entries})
+        }
+        read().catch(e => finish({failure:h('button',{type:'button',onClick:()=>load(key,path)},e.message+' · 点击重试')}))
+      }
+      R.useEffect(() => { load(''); return () => cancel('') },[sessionId,cwd])
+      function toggle(entry,open) {
+        if (open) return load(entry.path,entry.meta.remote)
+        cancel(entry.path)
+        setLevels(old => new Map([...old].filter(([id])=>id!==entry.path && !id.startsWith(entry.path+'/'))))
+      }
+      const entries=[], directories=Object.create(null), expanded=[]
+      for (const [key,level] of levels) {
+        if (key) expanded.push(key)
+        directories[key]=level
+        if (level.entries) for (const entry of level.entries) entries.push(entry)
+      }
+      return h(R.Fragment,null,
+        h('button',{type:'button',className:'fg-ssh-refresh',onClick:()=>load(''),title:'刷新远程目录','aria-label':'刷新远程目录'},icon('refresh')),
+        h('div',{className:'fg-ssh-scroll'},renderFactorySlot('sidebar.files.tree',{
+          root:'',entries,directories,expanded,onToggle:toggle,
+          onOpen:entry=>onOpen('dsh-resource://dsh-remote/'+encodeURIComponent(sessionId)+'/'+encodeURIComponent(entry.meta.remote))
+        },{fallback:'文件树不可用'})))
+    }
     function Workbench({ title, kind, sessionId, useTabInfo, renderFactorySlot, useSessions }) {
       const { tab, panel } = useTabInfo()
       const cwd = useSessions(s => directory(s,sessionId))
@@ -280,12 +421,47 @@ window.__ModuleLoader__.load({
       }, [panel.id, panel.isFloating, tab.actions])
       const full = () => { tab.actions.openTab(kind,{replaceTab:true}); tab.actions.close() }
       const label = typeof cwd === 'string' && cwd.split(/[\\/]/).filter(Boolean).pop() || title
-      return h(R.Fragment, null, h(Dial), h('section', {className:'fg-files'},
+      return h(R.Fragment, null, h(Dial), h('section', {className:'fg-files', 'data-fg-ssh':where==='ssh'||undefined},
         h('button', {type:'button', onClick:full, title:'打开完整文件面板', className:'fg-path'},
           where && h('b', {'data-fg-kind':where}, icon(where,13), where === 'ssh' ? 'SSH' : '本地'), h('span',{title:cwd},label), icon('expand')),
-        cwd ? h('div', {className:'fg-tree', 'data-files-content':''}, renderFactorySlot('sidebar.files.navigator',{useTabInfo,page:true,onOpen},{fallback:null})) : null))
+        cwd ? h('div', {className:'fg-tree', 'data-files-content':''}, where === 'ssh' ? (tab.visible === false ? null : h(SshTree,{key:JSON.stringify([sessionId,cwd]),sessionId,cwd,onOpen,renderFactorySlot})) : renderFactorySlot('sidebar.files.navigator',{useTabInfo,page:true,onOpen},{fallback:null})) : null))
     }
-    function install(form, workspaces, sessions, selectPanel) {
+    // Header buttons expose no id in DSH 0.4. Read the same view and pin snapshots
+    // as the stock header. Never guess which of two equal labels is the dashboard.
+    function contextTabs(slots) {
+      let hooks, contextId, unsubscribe = []
+      function update() {
+        const tabs = hooks?.conversationViews?.getSnapshot() || []
+        const hidden = hooks?.entryActions?.getSnapshot() ? hooks.entryPins.getSnapshot() : []
+        const visible = [...tabs.filter(t => t.id === 'chat'), ...tabs.filter(t => t.id !== 'chat' && !hidden.includes(t.id))]
+        for (const strip of document.querySelectorAll('[data-conversation-tabs]')) {
+          const buttons = [...strip.querySelectorAll('button[role=tab]')]
+          const matches = buttons.every((b,i) => b.textContent === visible[i]?.label)
+          buttons.forEach((b,i) => b.toggleAttribute('data-fg-stats', matches && visible[i].id === contextId && visible[i].label === '上下文'))
+        }
+      }
+      function reset() {
+        unsubscribe.forEach(stop => stop()); unsubscribe = []; hooks = contextId = undefined
+      }
+      function connect() {
+        reset()
+        const entry = slots.entriesOfSlot('conversation.view').find(e => e.module === 'dsh-context' && e.options.id === 'context')
+        const header = slots.entriesOfSlot('conversation.session.header')[0]
+        if (entry && header?.module === '@deepseek-ai/dsh-client-ui-conversation') {
+          // The stock header exposes shared stores, independent of session actions.
+          try { hooks = header.inject?.()?.hooks } catch { hooks = undefined }
+          if ([hooks?.conversationViews,hooks?.entryPins,hooks?.entryActions].every(s => s?.getSnapshot && s.subscribe)) {
+            contextId = entry.options.id
+            unsubscribe = [hooks.conversationViews,hooks.entryPins,hooks.entryActions].map(store => store.subscribe(update))
+          } else hooks = undefined
+        }
+        update()
+      }
+      const off = ['conversation.view','conversation.session.header'].map(name => slots.subscribe(name,connect))
+      connect()
+      return { update, dispose() { off.forEach(stop => stop()); reset(); update() } }
+    }
+    function install(form, workspaces, sessions, selectPanel, slots) {
       const root = document.documentElement
       const style = document.createElement('style'), art = document.createElement('style')
       style.textContent = css
@@ -359,6 +535,7 @@ window.__ModuleLoader__.load({
       }
       function scan() {
         pending = 0
+        tabs.update()
         const area = document.querySelector('[data-sidebar-scrollport]')
         const next = document.querySelector('.fg-stack')
         const footer = document.querySelector('[class*="_footArea"]:has(.fg-settings)')
@@ -372,7 +549,7 @@ window.__ModuleLoader__.load({
             sizes.observe(nav); sizes.observe(foot); measure()
           }
         }
-        const brand = rail.querySelector('button[class*="_brand"]')
+        const brand = rail?.querySelector('button[class*="_brand"]')
         if (brand) {
           if (brand.getAttribute('aria-label') !== '返回当前会话') brand.setAttribute('aria-label','返回当前会话')
           if (brand.hasAttribute('aria-keyshortcuts')) brand.removeAttribute('aria-keyshortcuts')
@@ -406,9 +583,13 @@ window.__ModuleLoader__.load({
         area.toggleAttribute('data-fg-empty', filter !== 'all' && empty)
       }
       function queue() { if (!pending) pending = requestAnimationFrame(scan) }
-      const mount = '[data-sidebar-scrollport],.fg-stack,.fg-settings,button[class*="_brand"]'
+      const tabs = contextTabs(slots)
+      const mount = '[data-sidebar-scrollport],.fg-stack,.fg-settings,button[class*="_brand"],[data-conversation-tabs]'
       const observer = new MutationObserver(records => {
-        if (records.some(rec => rec.attributeName === 'data-sidebar-scrollport' || rec.target?.matches?.('button[class*="_brand"]') || rec.target.closest?.('[data-sidebar-scrollport]') || (rail && (!rail.isConnected || !nav.isConnected || !foot.isConnected)) || [...rec.addedNodes,...rec.removedNodes].some(n => n.nodeType === 1 && (n.matches(mount) || n.querySelector(mount))))) queue()
+        if (records.some(rec => rec.attributeName === 'data-sidebar-scrollport' || rec.target.matches?.('button[class*="_brand"]') ||
+          rec.target.closest?.('[data-sidebar-scrollport],[data-conversation-tabs]') ||
+          (rail && (!rail.isConnected || !nav.isConnected || !foot.isConnected)) ||
+          [...rec.addedNodes,...rec.removedNodes].some(n => n.nodeType === 1 && (n.matches(mount) || n.querySelector(mount))))) queue()
       })
       observer.observe(document.body, { childList:true, subtree:true, attributes:true, attributeFilter:['data-sidebar-scrollport','data-row-key','aria-label'] })
       let lightFrame, point
@@ -464,7 +645,7 @@ window.__ModuleLoader__.load({
       const off = [form.subscribe(paint),workspaces.subscribe(queue),sessions.subscribe(queue)]
       paint(); queue()
       return () => {
-        off.forEach(stop => stop()); sizes.disconnect(); observer.disconnect()
+        off.forEach(stop => stop()); sizes.disconnect(); observer.disconnect(); tabs.dispose()
         cancelAnimationFrame(pending); cancelAnimationFrame(lightFrame)
         document.removeEventListener('click',brandClick,true)
         document.removeEventListener('pointermove',move); document.removeEventListener('pointerleave',clear)
@@ -480,7 +661,7 @@ window.__ModuleLoader__.load({
         const form = preferences(ctx.theme)
         const shortcuts = ctx.get('shortcuts')
         ctx.on('theme/change', () => form.sync())
-        ctx.effect(() => install(form,ctx.get('workspaces').list,ctx.get('sessions').list,id => ctx.layout.selectPanel(id)), 'FORM surfaces')
+        ctx.effect(() => install(form,ctx.get('workspaces').list,ctx.get('sessions').list,id => ctx.layout.selectPanel(id),ctx.slots), 'FORM surfaces')
         const add = (name, options, component) => ctx.slots.inject(name, () => ctx.slots.register({ name, ...options },component))
         const source = railSource(ctx)
         add('conversation.input.dock',{id:'form.mini.tabs',order:100},MiniTabs)
