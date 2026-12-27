@@ -31,6 +31,7 @@ Light green | Gray orange
 - **Workbench.** The right Start pane shows time, date and the native file navigator; its path bar opens the full files pane. Local and SSH file access are preserved.
 - **Tactile feedback.** Buttons and cards press, lift and draw accent-colored edges; reduced-motion and reduced-transparency preferences are respected. Status presentation remains accessible: diamond for unread completion, triangle for attention, cross for error, spinner for activity.
 - **Typography.** Local Noto Sans SC for Chinese, Segoe UI for Latin body text, Bahnschrift for display and numerals, Cascadia Mono for code. Missing fonts fall back locally; nothing is downloaded.
+- **Ink-black + iris easter egg.** Only on a blank New Session home with ink black and the iris hue, the FORM! print steps aside for Protocolo Sombra: a pure black backdrop, a flickering `INFORMATION IS POWER` title, the Sombra skull turning in place as per-frame ASCII ink classes, and the `Iniciando Protocolo Sombra v2.3` status line. Entering plays one of two "hacked" glitches at random — top and bottom halves sliding in opposite directions, or three bands with the middle sliding against the outer two — with full-bleed purple noise, settling after about 0.75 s. Other hues, values and active sessions draw nothing and start no timers; reduced motion is respected.
 
 ## Install
 

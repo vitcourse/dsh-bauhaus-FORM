@@ -3,6 +3,7 @@ window.__ModuleLoader__.load({
   factory(require) {
     const R = require('react'), h = R.createElement
     const css = /*THEME*/, poster = /*PRINT*/
+    /*SOMBRA*/
     const modes = ['light', 'mist', 'dark']
     const hues = ['green', 'purple', 'orange']
     // Foreground on porcelain, key color, poster counterpoint, foreground on silver.
@@ -670,6 +671,8 @@ window.__ModuleLoader__.load({
         add('sidebar.footer.action',{id:'form.settings',order:90,inject:() => ({open:() => shortcuts.registry.invoke('settings.open',{region:'page',modal:null,target:null})})},Settings)
         add('sidebar.right.tab.guide.actions',{id:'form.guide.visibility',order:-10},GuideChoices)
         add('sidebar.right.tab.guide.entry',{key:'@deepseek-ai/dsh-client-ui-sidebar-files'},Workbench)
+        // Protocolo Sombra blank-home backdrop (dark + purple only); see src/sombra.js.
+        add('conversation.hero.frame',{id:'sombra-hero',order:100},createSombra(R,form))
       },
     }
   },
