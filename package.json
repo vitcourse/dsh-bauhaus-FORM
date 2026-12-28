@@ -54,6 +54,7 @@
     "src",
     "build.mjs",
     "test.mjs",
+    "test-sombra.mjs",
     "README.en.md"
   ],
   "dsh": {
