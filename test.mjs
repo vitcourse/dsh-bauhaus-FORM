@@ -80,6 +80,101 @@ clickDock('更多 · 管理固定图标');clickDock('恢复默认材质和顺序
 values.set('dsh.form.glass.rail.v1','{invalid');assert.equal(draw(true).tucked,false)
 console.log('Dock navigation, unpinned launch, reload, renamed/new plugins, empty rail, reset and damaged preferences OK')
 
+
+// Rail preference is opt-out. Neither resetting material nor pinning tools changes it.
+const setting='模型选择与思考强度'
+clickDock('更多 · 管理固定图标')
+assert.equal(draw().find(setting)['aria-checked'],true)
+clickDock(setting);clickDock('恢复默认材质和顺序')
+draw(true);clickDock('更多 · 管理固定图标')
+assert.equal(draw().find(setting)['aria-checked'],false)
+clickDock(setting);draw();draw(true);clickDock('更多 · 管理固定图标')
+assert.equal(draw().find(setting)['aria-checked'],true)
+clickDock('更多 · 管理固定图标')
+{
+ const oldLayout=react.useLayoutEffect, oldDoc=globalThis.document, oldObserver=globalThis.MutationObserver
+ let sync,stop,focused,closed=false
+ const handlers={}, search={value:''}, group=(id,count,selected=false)=>{
+   const attrs=new Map(),head={textContent:'same label',dataset:{},
+     closest:()=>head,focus:()=>{focused=head},scrollIntoView(){},
+     toggleAttribute(k,on){if(on)attrs.set(k,'');else attrs.delete(k)},
+     matches:q=>q==='[data-fg-provider]' && head.dataset.fgProvider!==undefined,
+     hasAttribute:k=>attrs.has(k),getAttribute:k=>attrs.get(k),setAttribute:(k,v)=>attrs.set(k,v),
+     removeAttribute(k){attrs.delete(k);if(k==='data-fg-provider')delete head.dataset.fgProvider}}
+   const rows=Array.from({length:count},(_,i)=>({title:id+i,getAttribute:()=>String(selected && !i),
+     querySelector:()=>({dataset:{providerId:id}}),matches:()=>false,focus(){focused=this}}))
+   return {head,rows,querySelector:()=>head,querySelectorAll:()=>rows}
+ }
+ const a=group('first',2),b=group('second',3,true),providers=[a,b]
+ let list={querySelectorAll:()=>providers,querySelector:()=>b.rows[0]},levels=[]
+ const menu={dataset:{},isConnected:true,contains:()=>true,matches:()=>true,
+   querySelector:q=>q.includes('searchbox')?search:list,querySelectorAll:()=>levels,
+   addEventListener:(n,f)=>{handlers[n]=f},removeEventListener:(n,f)=>{if(handlers[n]===f)delete handlers[n]},
+   removeAttribute:()=>{delete menu.dataset.fgModels}}
+ globalThis.document={body:{},documentElement:{dataset:{}},querySelector:()=>menu}
+ globalThis.MutationObserver=class {constructor(cb){sync=cb}observe(){}disconnect(){closed=true}}
+ react.useLayoutEffect=fn=>{const dispose=fn();if(handlers.click&&!stop)stop=dispose}
+ draw(true)
+ const key=(target,key)=>handlers.keydown({target,key,preventDefault(){},stopPropagation(){}})
+ const expanded=()=>providers.map(g=>g.head.getAttribute('aria-expanded'))
+ assert.deepEqual(expanded(),['false','false']);assert.match(b.head.dataset.fgProvider,/second0.*3/)
+ handlers.click({target:a.head});assert.deepEqual(expanded(),['true','false'])
+ key(a.head,'ArrowDown');assert.equal(focused,a.rows[0])
+ handlers.click({target:b.head});assert.deepEqual(expanded(),['false','true'])
+ search.value='match';handlers.input();assert.deepEqual(expanded(),[undefined,undefined])
+ search.value='';handlers.input();assert.deepEqual(expanded(),['false','true'])
+ key(b.head,'ArrowLeft');assert.deepEqual(expanded(),['false','false'])
+ list=null;levels=b.rows;sync([{target:menu}]);assert.equal(menu.dataset.fgModels,'effort')
+ assert.equal(b.head.dataset.fgProvider,undefined)
+ key(levels[0],'ArrowRight');assert.equal(focused,levels[1])
+ key(focused,'End');assert.equal(focused,levels[2])
+ key(focused,'ArrowLeft');assert.equal(focused,levels[1])
+ // Render the option against a session directory, never a real user selection.
+ const oldHooks={useLayoutEffect:react.useLayoutEffect,useState:react.useState,useSyncExternalStore:react.useSyncExternalStore}
+ let choice,preview=null,events=[],clean=[],dismissed=0,error,fail=false
+ const reasoning={efforts:['off','low','high','persistent'].map(id=>({id,name:id})),defaultEffort:'high'}
+ const current={provider:'deepseek-account',model:'demo'}
+ const snap={current,groups:[{id:current.provider,models:[{id:'demo',reasoning}]}]}
+ const directory={store:{getSnapshot:()=>snap},select:async next=>{choice=next;return fail?{ok:false,error:{message:'rejected'}}:{ok:true}}}
+ const scoped={slots:ctx.slots,get:()=>({directoryFor:()=>directory})}
+ api.apply({...ctx,inject:(_,fn)=>fn(scoped)})
+ const option=slots.get('conversation.input.model.options')
+ const inline=option.c({...option.inject('demo'),dismiss:()=>{dismissed++},reportFailure:msg=>{error=msg}})
+ const attrs=new Map(),label={dataset:{}},button={dataset:{},querySelector:()=>label,focus(){focused=button},
+   setAttribute:(k,v)=>attrs.set(k,v),hasAttribute:k=>attrs.has(k),removeAttribute:k=>attrs.delete(k),
+   addEventListener:(k,fn)=>attrs.set(k,fn),removeEventListener:k=>attrs.delete(k)}
+ const panel={style:{setProperty(){},removeProperty(){}},getBoundingClientRect:()=>({bottom:400}),querySelectorAll:()=>[{},button]}
+ react.useSyncExternalStore=(_,read)=>read();react.useState=()=>[preview,x=>{preview=x}];react.useLayoutEffect=f=>events.push(f)
+ function paint(locked=false){
+   clean.forEach(f=>f());events=[]
+   const box=inline.tag({...inline,locked})
+   if(!box)return null
+   box.ref.current={closest:()=>panel};const input=box.body[0].body[0];input.ref.current={focus(){focused=input}}
+   clean=events.map(f=>f()).filter(Boolean);return input
+ }
+ const ev={preventDefault(){},stopPropagation(){}}
+ assert.equal(paint().max,2);attrs.get('click')(ev);let range=paint()
+ assert.equal(range['aria-valuetext'],'high');assert.equal(attrs.get('aria-expanded'),'true')
+ range.onChange({currentTarget:{value:'2'}});range=paint();assert.equal(label.dataset.fgPreview,'persistent');assert.equal(choice,undefined)
+ range.onKeyDown({...ev,key:'Escape'});paint();assert.equal(preview,null);assert.equal(label.dataset.fgPreview,undefined)
+ attrs.get('click')(ev);range=paint();attrs.get('click')(ev)
+ assert.equal(focused,button);assert.equal(preview,null);assert.equal(dismissed,0);paint()
+ attrs.get('click')(ev);range=paint();range.onPointerUp({button:0,currentTarget:{value:'1'}})
+ assert.equal(choice,undefined);assert.equal(focused,button);assert.equal(preview,null);assert.equal(dismissed,0);paint()
+ attrs.get('click')(ev);range=paint();range.onPointerUp({button:0,currentTarget:{value:'2'}})
+ assert.equal(preview,null);assert.equal(focused,button);await Promise.resolve()
+ assert.deepEqual(choice,{...current,reasoningEffort:'persistent'});assert.equal(dismissed,0)
+ choice=undefined;paint(true).onPointerUp({button:0,currentTarget:{value:'0'}});assert.equal(choice,undefined)
+ fail=true;delete reasoning.defaultEffort;current.reasoningEffort='high';range=paint();range.onPointerUp({button:0,currentTarget:{value:'0'}});await Promise.resolve()
+ assert.deepEqual(choice,{provider:'deepseek-account',model:'demo'});assert.equal(error,'rejected');assert.equal(dismissed,0)
+ reasoning.efforts=[];assert.equal(paint(),null);assert.equal(attrs.size,0)
+ Object.assign(react,oldHooks)
+ console.log('Model menu stays open on collapse, same level, commit and error; locking and fallback OK')
+ stop();assert.deepEqual(option.inject('demo'),{});assert.ok(closed);assert.deepEqual(handlers,{});assert.equal(menu.dataset.fgModels,undefined)
+ react.useLayoutEffect=oldLayout;globalThis.document=oldDoc;globalThis.MutationObserver=oldObserver
+ console.log('Model switch persistence, provider identity, accordion, search, horizontal steps and cleanup OK')
+}
+
 // Geometry contract: square cards, subtle surface corners and true circles.
 const { readFileSync } = await import("node:fs")
 const geometry = readFileSync(new URL("./src/theme.css", import.meta.url), "utf8")

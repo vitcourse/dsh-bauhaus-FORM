@@ -69,13 +69,254 @@ window.__ModuleLoader__.load({
     function Settings({ open }) {
       return h('button', {type:'button', className:'fg-settings', title:'设置', 'aria-label':'设置', onClick:open}, icon('settings',18))
     }
+    // Match the host's offered efforts, including its provider-default choice.
+    function effortScale({current,groups}) {
+      if (!current) return null
+      const group = groups?.find(g => g.id === current.provider)
+      const reasoning = group?.models.find(m => m.id === current.model)?.reasoning
+      if (!reasoning?.efforts?.length) return null
+      const hideOff = ['deepseek-account','deepseek-official'].includes(current.provider)
+      const levels = reasoning.efforts.filter(e => !hideOff || e.id !== 'off' || reasoning.defaultEffort === 'off')
+      if (reasoning.defaultEffort === undefined) levels.unshift({id:undefined,name:'默认'})
+      const index = levels.findIndex(e => e.id === (current.reasoningEffort ?? reasoning.defaultEffort))
+      return index < 0 || levels.length < 2 ? null : {levels,index}
+    }
+    let modelMenusEnabled = false
+    function EffortOption({directory,...controls}) {
+      if (!modelMenusEnabled || !directory?.store || !directory.select) return null
+      return h(InlineEffort,{...controls,directory})
+    }
+    function InlineEffort({directory,locked,reportFailure}) {
+      const state = R.useSyncExternalStore(fn => directory.store.subscribe(fn),() => directory.store.getSnapshot())
+      const scale = effortScale(state)
+      const box = R.useRef(null), slider = R.useRef(null), row = R.useRef(null)
+      const [preview,setPreview] = R.useState(null)
+      const open = preview !== null && !!scale && preview < scale.levels.length
+      const active = open ? preview : scale?.index
+      const disabled = locked || !!state.pending
+      R.useLayoutEffect(() => {
+        const panel = box.current?.closest('[data-model-menu]')
+        if (!panel || !scale) return
+        const cells = panel.querySelectorAll(':scope > button[role=menuitem]')
+        const button = cells[1]
+        if (!button?.querySelector('[class*="_cellValue"]') || button.hasAttribute('data-model-menu-pane') || button.hasAttribute('aria-expanded')) return
+        row.current = button
+        function toggle(e) {
+          e.preventDefault(); e.stopPropagation()
+          if (disabled) return
+          if (open) return collapse()
+          const room = window.innerHeight - panel.getBoundingClientRect().bottom - 8
+          panel.style.setProperty('--fg-drop',Math.max(0,room)+'px')
+          setPreview(scale.index)
+        }
+        button.addEventListener('click',toggle,true)
+        button.dataset.fgEffort = ''
+        button.setAttribute('aria-expanded',String(open))
+        if (open) slider.current.focus({preventScroll:true})
+        return () => {
+          button.removeEventListener('click',toggle,true)
+          if (open) panel.style.removeProperty('--fg-drop')
+          button.removeAttribute('aria-expanded'); delete button.dataset.fgEffort; row.current = null
+        }
+      },[open,disabled,scale?.index])
+      R.useLayoutEffect(() => {
+        const label = row.current?.querySelector('[class*="_cellValue"]')
+        if (!open || !label) return
+        if (active === scale.index) return
+        label.dataset.fgPreview = scale.levels[active].name
+        return () => { delete label.dataset.fgPreview }
+      },[open,active,scale?.index,scale?.levels[active]?.name])
+      if (!scale) return null
+      const {levels,index} = scale
+      async function commit(i) {
+        const live = directory.store.getSnapshot()
+        if (disabled || live.pending || live.current !== state.current || !levels[i]) return
+        collapse()
+        if (i === index) return
+        const {provider,model} = state.current, effort = levels[i].id
+        try {
+          const result = await directory.select({provider,model,...(effort === undefined ? {} : {reasoningEffort:effort})})
+          if (result?.error) reportFailure(result.error.message)
+        } catch (e) { reportFailure(e.message || '未能设置思考强度') }
+      }
+      function collapse() {
+        // Hiding or disabling a focused range sends a blur outside the host menu.
+        // Hand focus back before hiding it or starting the asynchronous save.
+        row.current?.focus({preventScroll:true})
+        setPreview(null)
+      }
+      function keys(e) {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); collapse() }
+        else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); commit(active) }
+        else if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(e.key)) e.stopPropagation()
+      }
+      return h('div',{className:'fg-effort',hidden:!open,ref:box},
+        h('div',{className:'fg-scale',style:{'--steps':levels.length,'--fill':(active/(levels.length-1)*100)+'%'}},
+          h('input',{ref:slider,type:'range',min:0,max:levels.length-1,step:1,value:active,disabled,
+            'aria-label':'思考强度','aria-valuetext':levels[active].name,onKeyDown:keys,
+            onChange:e=>setPreview(Number(e.currentTarget.value)),
+            onPointerDown:e=>{ if (e.button === 0) e.currentTarget.setPointerCapture(e.pointerId) },
+            onPointerUp:e=>{ if (e.button === 0) commit(Number(e.currentTarget.value)) },onPointerCancel:()=>setPreview(index)}),
+          ...levels.map(({id,name},i)=>h('span',{key:id ?? 'default',title:name,'aria-hidden':true,
+            'data-active':active === i || undefined,onClick:()=>commit(i)},name))))
+    }
+    // Enhance only DSH's portaled model menu. Keep native buttons, search, busy states,
+    // provider badges and selection callbacks; leave third-party detail panes alone.
+    function attachModelMenus() {
+      modelMenusEnabled = true
+      const selector = '[data-model-menu][style*="--dsh-model-anchor"]'
+      const radio = 'button[role=menuitemradio]'
+      const heading = '[data-menu-group-heading]'
+      const managed = '[data-fg-provider]'
+      let menu, list, expanded, back, groups = []
+      function resetHead(head) {
+        for (const attr of ['role','tabindex','aria-expanded','aria-label','data-fg-provider','data-fg-current']) head.removeAttribute(attr)
+      }
+      function clear() {
+        groups.forEach(({head}) => resetHead(head))
+        groups = []; list = expanded = undefined
+        back?.remove(); back = undefined
+        menu?.removeAttribute('data-fg-models')
+      }
+      function render() {
+        const query = !!menu.querySelector('[role=searchbox]')?.value
+        for (const {head,id,name,rows} of groups) {
+          const current = rows.find(row => row.getAttribute('aria-checked') === 'true')
+          const label = current?.title || current?.textContent.trim()
+          head.dataset.fgProvider = (label ? label + '   ·   ' : '') + rows.length
+          head.toggleAttribute('data-fg-current',!!current)
+          head.setAttribute('aria-label',name + (label ? ' · ' + label : '') + ' · ' + rows.length)
+          if (query) {
+            head.removeAttribute('role'); head.removeAttribute('tabindex'); head.removeAttribute('aria-expanded')
+          } else {
+            head.setAttribute('role','button'); head.tabIndex = 0
+            head.setAttribute('aria-expanded',String(expanded === id))
+          }
+        }
+      }
+      function refresh() {
+        if (!menu) return
+        const next = menu.querySelector(':scope > [role=menu]')
+        if (list && list !== next) clear()
+        if (!next) {
+          const levels = menu.querySelectorAll(':scope > .scrollable > button[role=menuitemradio]')
+          if (menu.matches('[role=menu]') && levels.length && [...levels].every(b => b.querySelector('[class*="_modelName"]'))) menu.dataset.fgModels = 'effort'
+          else if (menu.querySelector(':scope > button[role=menuitem] [class*="_cellValue"]')) {
+            menu.dataset.fgModels = 'root'
+            if (!menu.querySelector('[data-fg-effort][aria-expanded=true]')) menu.style.setProperty('--fg-page-height',Math.max(170,parseFloat(getComputedStyle(menu).height))+'px')
+          }
+          else menu.removeAttribute('data-fg-models')
+          return
+        }
+        // Use the host's own Escape path so the root entry also regains focus.
+        if (!back && menu.style?.getPropertyValue('--fg-page-height')) {
+          back = document.createElement('button')
+          back.type = 'button'; back.className = 'fg-model-back'
+          back.setAttribute('aria-label','返回模型设置'); back.title = '返回模型设置 · Esc'
+          back.onclick = () => next.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))
+          menu.append(back)
+        }
+        const found = []
+        for (const section of next.querySelectorAll(':scope > [data-menu-group]')) {
+          const head = section.querySelector(':scope > '+heading)
+          const rows = [...section.querySelectorAll(':scope > '+radio)]
+          const id = rows[0]?.querySelector('[data-provider-id]')?.dataset.providerId
+          // Never repurpose a heading another plugin has turned into a control.
+          if (!id || !head || (!head.matches(managed) && head.matches('[role],[tabindex],[aria-expanded],[aria-label],:has(button)'))) {
+            clear(); return
+          }
+          found.push({head,id,name:head.textContent.trim(),rows})
+        }
+        if (!found.length) { groups = []; list = next; menu.dataset.fgModels = 'providers'; return }
+        if (list !== next) expanded = found.length === 1 && !menu.querySelector('[role=searchbox]')?.value ? found[0].id : null
+        list = next; groups = found; menu.dataset.fgModels = 'providers'
+        render()
+      }
+      function toggle(head) {
+        const group = groups.find(g => g.head === head)
+        if (!group || !head.hasAttribute('aria-expanded')) return
+        expanded = expanded === group.id ? null : group.id
+        render()
+        head.focus({preventScroll:true})
+        head.scrollIntoView({block:'nearest'})
+        // Keep the clicked header in place unless the first models would be below the fold.
+        if (expanded === group.id) group.rows[Math.min(1,group.rows.length-1)]?.scrollIntoView?.({block:'nearest'})
+      }
+      function click(event) {
+        const head = event.target.closest?.(managed)
+        if (head) toggle(head)
+      }
+      function keys(event) {
+        if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+        const {target,key} = event
+        let action
+        if (menu.dataset.fgModels === 'effort' && ['ArrowLeft','ArrowRight','Home','End'].includes(key)) {
+          const levels = [...menu.querySelectorAll(':scope > .scrollable > '+radio+':enabled')]
+          const index = levels.indexOf(target)
+          if (index < 0) return
+          const to = key === 'Home' ? 0 : key === 'End' ? levels.length-1 : index + (key === 'ArrowRight' ? 1 : -1)
+          action = () => levels[Math.max(0,Math.min(to,levels.length-1))].focus()
+        } else if (list && groups.length && !menu.querySelector('[role=searchbox]')?.value) {
+          const head = target.matches(managed)
+          if (head && ['Enter',' ','ArrowLeft','ArrowRight'].includes(key)) {
+            action = () => {
+              if (!key.startsWith('Arrow') || (key === 'ArrowRight') !== (target.getAttribute('aria-expanded') === 'true')) toggle(target)
+            }
+          } else if (key === 'ArrowUp' || key === 'ArrowDown') {
+            // DSH would otherwise navigate and commit invisible rows from a closed provider.
+            const items = groups.flatMap(g => g.id === expanded ? [g.head,...g.rows.filter(row => !row.disabled)] : [g.head])
+            const i = items.indexOf(target), step = key === 'ArrowDown' ? 1 : -1
+            const to = i < 0 ? (step > 0 ? 0 : items.length-1) : (i+step+items.length)%items.length
+            action = () => items[to].focus()
+          } else if (target.matches('[role=searchbox]') && (key === 'Enter' || key === 'Tab')) {
+            const active = list.querySelector('[data-highlighted]')
+            const group = groups.find(g => g.rows.includes(active))
+            if (group && group.id !== expanded) action = () => toggle(group.head)
+          }
+        }
+        if (action) { event.preventDefault(); event.stopPropagation(); action() }
+      }
+      function disconnect() {
+        clear()
+        menu?.style?.removeProperty('--fg-page-height')
+        menu?.removeEventListener('click',click)
+        menu?.removeEventListener('keydown',keys,true)
+        menu?.removeEventListener('input',render)
+        menu = undefined
+      }
+      function sync(records) {
+        if (menu && !menu.isConnected) disconnect()
+        if (menu) {
+          if (records.some(r => menu.contains(r.target))) refresh()
+          return
+        }
+        // Look only inside newly mounted subtrees, not the entire conversation as it streams.
+        if (!records.length) menu = document.querySelector(selector)
+        else outer: for (const record of records) {
+          for (const node of record.addedNodes) {
+            if (node.nodeType !== 1 || !node.isConnected) continue
+            menu = node.matches(selector) ? node : node.querySelector(selector)
+            if (menu) break outer
+          }
+        }
+        if (!menu) return
+        menu.addEventListener('click',click)
+        menu.addEventListener('keydown',keys,true)
+        menu.addEventListener('input',render)
+        refresh()
+      }
+      const observer = new MutationObserver(sync)
+      observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['aria-checked']})
+      sync([])
+      return () => { modelMenusEnabled = false; observer.disconnect(); disconnect() }
+    }
     const railKey = 'dsh.form.glass.rail.v1'
     function loadRail() {
       let data
       try { data = JSON.parse(localStorage.getItem(railKey)) } catch {}
       const ids = value => Array.isArray(value) ? [...new Set(value.filter(id => typeof id === 'string'))] : []
       const range = n => Number.isFinite(n) ? Math.max(0,Math.min(100,n)) : 50
-      return { order:ids(data?.order), opacity:range(data?.opacity), grain:range(data?.grain), tucked:data?.tucked === true, hidden:ids(data?.hidden) }
+      return { modelMenu:data?.modelMenu !== false, order:ids(data?.order), opacity:range(data?.opacity), grain:range(data?.grain), tucked:data?.tucked === true, hidden:ids(data?.hidden) }
     }
     // Read the same list and localized labels as the native sidebar. Keep pin choices
     // local to FORM, keyed by registration id (not display text or icon position).
@@ -96,7 +337,8 @@ window.__ModuleLoader__.load({
     function Dock({source, renderFactorySlot, usePanelInfo}) {
       const [panels, refresh] = R.useState(source.list)
       const [prefs, save] = R.useState(loadRail)
-      const {tucked,hidden,order,opacity,grain} = prefs
+      const {tucked,hidden,order,opacity,grain,modelMenu} = prefs
+      R.useLayoutEffect(() => modelMenu ? attachModelMenus() : undefined,[modelMenu])
       const drag = R.useRef(null)
       const [editing, edit] = R.useState(false)
       const more = R.useRef(null), picker = R.useRef(null), fold = R.useRef(null), edge = R.useRef(null)
@@ -195,6 +437,10 @@ window.__ModuleLoader__.load({
           h('details',{className:'fg-material'},h('summary',null,'玻璃与排序'),
             slider('不透明度','opacity',opacity),slider('颗粒强度','grain',grain),
             h('div',null,'拖动常驻图标或 Alt + ↑ ↓',button('恢复默认材质和顺序',{onClick:()=>save({...prefs,opacity:50,grain:50,order:[]})},'重置'))),
+          button('模型选择与思考强度',{className:'fg-pin fg-model-setting',role:'switch','aria-checked':modelMenu,
+            title:'使用 FORM 供应商折叠和内嵌滑块；与其他插件冲突时可关闭',
+            onClick:() => save(prev => ({...prev,modelMenu:!prev.modelMenu}))},
+            h('span',null,'模型选择与思考强度',h('small',null,modelMenu ? 'FORM · 供应商折叠 / 内嵌滑块' : '使用原有设计')),h('i',{'aria-hidden':true})),
           h('footer',null,h('span',null,'点名称打开 · 右侧开关固定'),button('全部固定',{disabled:pinned.length === panels.length,onClick:() => save({...prefs,hidden:hidden.filter(id => !panels.some(p => p.id === id))})},'全部固定'))))
     }
     // Guide pins in DSH 0.4 are session-only. Keep FORM's visibility by
@@ -664,6 +910,14 @@ window.__ModuleLoader__.load({
         ctx.on('theme/change', () => form.sync())
         ctx.effect(() => install(form,ctx.get('workspaces').list,ctx.get('sessions').list,id => ctx.layout.selectPanel(id),ctx.slots), 'FORM surfaces')
         const add = (name, options, component) => ctx.slots.inject(name, () => ctx.slots.register({ name, ...options },component))
+        // Optional host service: if absent or incompatible, keep the stock effort pane.
+        ctx.inject?.(['modelDirectories'],scope => {
+          const name = 'conversation.input.model.options'
+          scope.slots.inject(name,() => scope.slots.register({name,id:'form.effort',order:-10000,inject:sessionId => {
+            if (!modelMenusEnabled) return {}
+            try { return {directory:scope.get('modelDirectories').directoryFor(sessionId)} } catch { return {} }
+          }},EffortOption))
+        })
         const source = railSource(ctx)
         add('conversation.input.dock',{id:'form.mini.tabs',order:100},MiniTabs)
         add('shell.overlay',{id:'form.rail',order:10,inject:() => ({source})},Dock)
