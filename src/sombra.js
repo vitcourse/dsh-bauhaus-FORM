@@ -15,11 +15,11 @@ function createSombra(R, form) {
   const ERROR_MS = 4000
   const TICK_MS = 450
 
-  // One purple family for both states: steady skull and the hacked entrance share these inks.
+  // The purple core stays intact. Only the entrance splits into cyan and hot red.
   const INK = '#a855f7'
   const INK_BRIGHT = '#d18bff'
-  const INK_SPLIT_A = '#7c3aed'
-  const INK_SPLIT_B = '#e879f9'
+  const CYAN = '#00edff'
+  const ROSE = '#ff205c'
   // Ink-density glyph classes for brightness levels 1..15 (the video scatters random glyphs of similar weight).
   const GLYPHS = [".`,'", ':;', 'il!', '~^', '+=', '?\\]', 'xz', 'nur', 'UJL', 'XO0', 'QG', 'MW', '#&', '8%B', '@$']
 
@@ -30,6 +30,8 @@ function createSombra(R, form) {
     + '[data-sombra-flash]{position:absolute;inset:0;pointer-events:none;background:#b565ff;opacity:0}'
     + '[data-sombra-home][data-sombra-hot] [data-sombra-flash]{animation:sombra-flash .55s steps(1) both}'
   const HOT_MS = 750
+  // Both canvases use the conversation body, not the shell's header or side gutters.
+  const SKULL_TOP = 8.5, SKULL_HEIGHT = 60
 
   // ---- Skull frames: 4-bit packed brightness levels traced from the reference video (inlined by build.mjs) ----
   const SKULL = /*SKULLFRAMES*/{ cols: 0, rows: 0, fps: 6, frames: [] }
@@ -165,14 +167,13 @@ function createSombra(R, form) {
       dpr = Math.min(2, window.devicePixelRatio || 1)
       canvas.width = Math.round(W * dpr)
       canvas.height = Math.round(H * dpr)
-      // same metrics as the steady skull: 55% of the backdrop box high, top = 50px + 5.5%
-      const hgt = 0.55 * H
+      const hgt = SKULL_HEIGHT * H / 100
       const fontPx = Math.max(8, Math.min(30, Math.round(hgt / (rows * 1.12))))
       fontPxDev = Math.round(fontPx * dpr)
       cwDev = Math.max(4, Math.round(fontPx * 0.62 * dpr))
       chDev = Math.max(8, Math.round(fontPx * 1.12 * dpr))
       x0 = Math.round((W * dpr - cols * cwDev) / 2)
-      y0 = Math.round((50 + 0.055 * H) * dpr)
+      y0 = Math.round(SKULL_TOP * H / 100 * dpr)
       ctx.setTransform(1, 0, 0, 1, 0, 0)
       ctx.font = `${fontPxDev}px ${MONO}`
       ctx.textBaseline = 'top'
@@ -193,7 +194,7 @@ function createSombra(R, form) {
       raf = requestAnimationFrame(frame)
       if (document.hidden) return
       if (W < 50) return
-      const el = now - t0
+      const el = Math.max(0, now - t0)
       const k = Math.max(0, 1 - el / HOT_MS) // 1 → 0 over the entrance
       // pick new hard targets every ~55 ms: the bands snap and jitter, not a smooth wobble
       if (now - lastTarget > 55) {
@@ -211,8 +212,13 @@ function createSombra(R, form) {
       const { f0, f1, frac } = sample(now)
       const a = frames[f0], b = frames[f1]
 
-      const paint = (ghostDx, color, alpha, lighter) => {
-        ctx.globalCompositeOperation = lighter ? 'lighter' : 'source-over'
+      // Initial hit, shorter rebound, then a clean purple lock before the handoff.
+      const split = Math.max(0, 1 - el / 350, 0.78 * (1 - Math.abs(el - 385) / 275))
+      // Opposing bands separate in opposite directions. Snap to device pixels for crisp glyphs.
+      const spread = cur.map(c => Math.sign(c) * Math.round(cwDev * split * (0.8 + 0.75 * Math.abs(c))))
+      const rise = Math.round(dpr * split)
+      const paint = (channel, color, alpha) => {
+        ctx.globalCompositeOperation = channel ? 'lighter' : 'source-over'
         ctx.globalAlpha = alpha
         for (let cell = 0; cell < a.length; cell++) {
           const lv = a[cell] + (b[cell] - a[cell]) * frac
@@ -221,15 +227,15 @@ function createSombra(R, form) {
           const set = GLYPHS[level - 1]
           const pick = (cell * 31 + f0 * 17 + level * 7) % set.length
           ctx.fillStyle = color ?? (level >= 8 ? INK_BRIGHT : INK)
-          const row = Math.floor(cell / cols)
-          ctx.fillText(set[pick], x0 + (cell % cols) * cwDev + dx[bandOf(row)] + ghostDx, y0 + row * chDev)
+          const row = Math.floor(cell / cols), band = bandOf(row)
+          const x = x0 + (cell % cols) * cwDev + dx[band]
+          ctx.fillText(set[pick], x + channel * spread[band], y0 + row * chDev + channel * rise)
         }
       }
-      paint(0, null, 1, false)
-      if (k > 0.2) {
-        // chromatic split in the same purple family
-        paint(-Math.round(cwDev * 0.8), INK_SPLIT_A, 0.3, true)
-        paint(Math.round(cwDev * 0.8), INK_SPLIT_B, 0.26, true)
+      paint(0, null, 1)
+      if (spread.some(Boolean)) {
+        paint(-1, CYAN, 0.74 * split)
+        paint(1, ROSE, 0.82 * split)
       }
       ctx.globalCompositeOperation = 'source-over'
 
@@ -246,16 +252,18 @@ function createSombra(R, form) {
       // horizontal streaks and scanline tears, full width
       for (let s = 0; s < 5; s++) {
         ctx.globalAlpha = 0.15 + Math.random() * 0.35 * k
-        ctx.fillStyle = Math.random() < 0.5 ? INK_BRIGHT : INK_SPLIT_B
+        ctx.fillStyle = Math.random() < 0.5 ? INK_BRIGHT : '#e879f9'
         const sy = Math.floor(Math.random() * chh)
         const sw = (0.1 + Math.random() * 0.5) * cw
         ctx.fillRect(Math.floor(Math.random() * (cw - sw)), sy, sw, Math.max(1, Math.round(dpr)))
       }
-      ctx.fillStyle = '#000'
+      // Cut the scanline gaps out of the ink to reveal the actual theme underneath.
+      ctx.globalCompositeOperation = 'destination-out'
       for (let s = 0; s < 3; s++) {
         ctx.globalAlpha = 0.55 + Math.random() * 0.3
         ctx.fillRect(0, Math.floor(Math.random() * chh), cw, chDev * (1 + Math.floor(Math.random() * 2)))
       }
+      ctx.globalCompositeOperation = 'source-over'
       ctx.globalAlpha = 1
     }
 
@@ -305,7 +313,7 @@ function createSombra(R, form) {
     return h('div', {
       ref: rowRef,
       style: {
-        position: 'absolute', bottom: 'calc(80px + 5%)', left: 80, right: 80, textAlign: 'center',
+        position: 'absolute', top: 'calc(100% - 5vh - 26px)', left: 0, right: 0, textAlign: 'center',
         color: '#f2f2f2', fontSize: 17, letterSpacing: '0.12em', lineHeight: 1.55, whiteSpace: 'pre',
       },
     }, h(GlitchText, {
@@ -346,9 +354,9 @@ function createSombra(R, form) {
       'data-sombra-home': '',
       'data-sombra-hot': hot ? '' : undefined,
       style: {
-        // the resident header keeps a 50px row on the blank home; cover it so the canvas is seamless.
-        // 80px of bleed on every side gives the swaying bands room without revealing the theme background.
-        position: 'absolute', top: '-50px', right: '-80px', bottom: '-80px', left: '-80px', zIndex: -1, background: '#000', overflow: 'hidden',
+        // Keep the glow inside the hero. At every edge it meets the same paper as the header.
+        position: 'absolute', inset: 0, zIndex: -1, overflow: 'hidden',
+        background: 'radial-gradient(ellipse 46% 39% at 50% 40%, color-mix(in srgb, var(--gem) 16%, transparent), transparent 100%), var(--paper)',
         pointerEvents: 'none', userSelect: 'none',
         fontFamily: 'var(--ds-font-family-code, Consolas, "Courier New", monospace)',
       },
@@ -356,7 +364,7 @@ function createSombra(R, form) {
     h('div', {
       ref: headerRef,
       style: {
-        position: 'absolute', top: 'calc(50px + 4%)', left: 80, right: 80, textAlign: 'center', color: '#ececec',
+        position: 'absolute', top: '3%', left: 0, right: 0, textAlign: 'center', color: '#ececec',
         fontSize: 17, fontWeight: 600, letterSpacing: '0.12em',
       },
     }, h(GlitchText, { text: HEADER, rate: hot ? 0.6 : 0.07 })),
@@ -367,7 +375,7 @@ function createSombra(R, form) {
         ref: steadyRef,
         'data-sombra-skull': '',
         style: {
-          position: 'absolute', top: 'calc(50px + 5.5%)', height: '55%', left: '50%', transform: 'translateX(-50%)',
+          position: 'absolute', top: SKULL_TOP + '%', height: SKULL_HEIGHT + '%', left: '50%', transform: 'translateX(-50%)',
           display: 'block',
         },
       }),

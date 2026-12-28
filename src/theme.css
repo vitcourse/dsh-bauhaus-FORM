@@ -213,6 +213,8 @@ html[data-form-glass] .m-switch[aria-checked=true] > .m-thumb {
 @keyframes fg-in { from { opacity:0; translate:-6px 0; } }
 @media (prefers-reduced-motion:reduce) { .fg-dock *,.fg-dock ::before,.fg-dock ::after,[data-fg-rail],[data-fg-rail]>.m-footArea,.m-centerCol { transition:none!important; } }
 /* Conversation canvas */
+/* The collapsed dock gutter sits outside the hero, but shares its paper. */
+[data-sidebar-collapsed] > .m-centerCol:has([data-sombra-home]) { background:var(--paper); }
 [data-phase]:has([data-conversation-content]) { background:var(--paper)!important; }
 [data-phase] .m-header:has(.m-titleRow) { background:var(--paper); border-bottom-color:var(--rim); }
 [data-phase] .m-titleCluster::before { content:""; flex:none; width:4px; height:15px; background:var(--fg-a); margin-right:3px; }
