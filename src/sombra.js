@@ -84,8 +84,8 @@ function createSombra(R, form) {
       // integer device-pixel cells: every row and column lands exactly on the pixel grid (no resampling)
       cwDev = Math.max(4, Math.round(fontPx * 0.62 * dpr))
       chDev = Math.max(8, Math.round(fontPx * 1.12 * dpr))
-      canvas.width = cols * cwDev
-      canvas.height = rows * chDev
+      if (canvas.width !== cols * cwDev) canvas.width = cols * cwDev
+      if (canvas.height !== rows * chDev) canvas.height = rows * chDev
       canvas.style.width = `${(cols * cwDev) / dpr}px`
       canvas.style.height = `${(rows * chDev) / dpr}px`
       ctx.setTransform(1, 0, 0, 1, 0, 0)
@@ -164,9 +164,11 @@ function createSombra(R, form) {
       W = canvas.clientWidth
       H = canvas.clientHeight
       if (W < 50 || H < 50) return
-      dpr = Math.min(2, window.devicePixelRatio || 1)
-      canvas.width = Math.round(W * dpr)
-      canvas.height = Math.round(H * dpr)
+      // The transient full-bleed layer has a ~2MP pixel budget, even at high DPI.
+      dpr = Math.min(2, window.devicePixelRatio || 1, Math.sqrt(2073600 / (W * H)))
+      const width = Math.floor(W * dpr), height = Math.floor(H * dpr)
+      if (canvas.width !== width) canvas.width = width
+      if (canvas.height !== height) canvas.height = height
       const hgt = SKULL_HEIGHT * H / 100
       const fontPx = Math.max(8, Math.min(30, Math.round(hgt / (rows * 1.12))))
       fontPxDev = Math.round(fontPx * dpr)

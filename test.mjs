@@ -56,7 +56,7 @@ const draw = (reload=false) => {
  const nodes=walk(view)
  const find=label=>nodes.find(node=>node['aria-label']===label)
  const labels=find('固定插件').body.map(node=>node['aria-label'])
- return {find,labels,tucked:nodes.find(n=>n.className==='fg-housing')['aria-hidden']===true}
+ return {nodes,find,labels,tucked:nodes.find(n=>n.className==='fg-housing')['aria-hidden']===true}
 }
 const clickDock = label => draw().find(label).onClick()
 assert.deepEqual(draw().labels,['Alpha','Beta'])
@@ -82,10 +82,24 @@ console.log('Dock navigation, unpinned launch, reload, renamed/new plugins, empt
 
 
 // Rail preference is opt-out. Neither resetting material nor pinning tools changes it.
-const setting='模型选择与思考强度'
+const setting='模型选择与推理等级'
 clickDock('更多 · 管理固定图标')
 assert.equal(draw().find(setting)['aria-checked'],true)
+const panel=draw(),settings=panel.nodes.find(n=>n.tag==='details'),footer=panel.nodes.find(n=>n.tag==='footer')
+assert.equal(settings.body[0].body[0],'Bauhaus-FORM 设置')
+assert.equal(settings.body.at(-1),panel.find(setting))
+assert.deepEqual(footer.body.filter(n=>n.tag==='button').map(n=>n['aria-label']),['全部固定','恢复默认材质和顺序'])
+assert.match(footer.body[2].body[0],/Alt/)
+for (const [name,value] of [['不透明度',35],['颗粒强度',55]]) {
+  const input=draw().find(name)
+  assert.equal(input.className,'fg-range');assert.equal(input.type,'range');assert.equal(input.step,5)
+  input.onChange({target:{value:String(value)}})
+  assert.equal(draw().find(name)['aria-valuetext'],value+'%')
+  assert.equal(draw().find(name).style['--fg-level'],value+'%')
+}
+console.log('Bauhaus-FORM settings, range fills and always-visible footer actions OK')
 clickDock(setting);clickDock('恢复默认材质和顺序')
+assert.deepEqual(['不透明度','颗粒强度'].map(name=>draw().find(name).value),[50,50])
 draw(true);clickDock('更多 · 管理固定图标')
 assert.equal(draw().find(setting)['aria-checked'],false)
 clickDock(setting);draw();draw(true);clickDock('更多 · 管理固定图标')
@@ -140,10 +154,10 @@ clickDock('更多 · 管理固定图标')
  api.apply({...ctx,inject:(_,fn)=>fn(scoped)})
  const option=slots.get('conversation.input.model.options')
  const inline=option.c({...option.inject('demo'),dismiss:()=>{dismissed++},reportFailure:msg=>{error=msg}})
- const attrs=new Map(),label={dataset:{}},button={dataset:{},querySelector:()=>label,focus(){focused=button},
+ const attrs=new Map(),label={dataset:{},textContent:"high"},button={textContent:"推理等级high",dataset:{},querySelector:()=>label,focus(){focused=button},
    setAttribute:(k,v)=>attrs.set(k,v),hasAttribute:k=>attrs.has(k),removeAttribute:k=>attrs.delete(k),
    addEventListener:(k,fn)=>attrs.set(k,fn),removeEventListener:k=>attrs.delete(k)}
- const panel={style:{setProperty(){},removeProperty(){}},getBoundingClientRect:()=>({bottom:400}),querySelectorAll:()=>[{},button]}
+ const panel={style:{setProperty(){},removeProperty(){}},getBoundingClientRect:()=>({bottom:400}),querySelectorAll:()=>[{querySelector:()=>null},{...button,textContent:'速度high'},button]}
  react.useSyncExternalStore=(_,read)=>read();react.useState=()=>[preview,x=>{preview=x}];react.useLayoutEffect=f=>events.push(f)
  function paint(locked=false){
    clean.forEach(f=>f());events=[]
@@ -153,6 +167,9 @@ clickDock('更多 · 管理固定图标')
    clean=events.map(f=>f()).filter(Boolean);return input
  }
  const ev={preventDefault(){},stopPropagation(){}}
+ button.textContent='其他high';paint();assert.equal(attrs.has('click'),false)
+ button.textContent='Reasoning efforthigh';assert.equal(paint().className,'fg-range');assert.ok(attrs.has('click'))
+ button.textContent='推理等级high'
  assert.equal(paint().max,2);attrs.get('click')(ev);let range=paint()
  assert.equal(range['aria-valuetext'],'high');assert.equal(attrs.get('aria-expanded'),'true')
  range.onChange({currentTarget:{value:'2'}});range=paint();assert.equal(label.dataset.fgPreview,'persistent');assert.equal(choice,undefined)
@@ -240,9 +257,9 @@ console.log('Guide toggle, fixed file browser, persistence and progress style OK
  const listeners={}, previousDocument=globalThis.document, previousMO=globalThis.MutationObserver, previousRO=globalThis.ResizeObserver, previousMM=globalThis.matchMedia, previousRAF=globalThis.requestAnimationFrame, previousCAF=globalThis.cancelAnimationFrame, layoutEffect=react.useLayoutEffect
  const node=()=>({style:{setProperty(){},removeProperty(){}},classList:{contains:()=>false},dataset:{},setAttribute(){},removeAttribute(){},hasAttribute:()=>false,getAttribute:()=>null,append(){},remove(){},contains:()=>false,querySelector:()=>null,querySelectorAll:()=>[],closest:()=>null,isConnected:true})
  globalThis.document={documentElement:{dataset:{}},head:node(),body:node(),createElement:node,addEventListener:(n,f)=>{listeners[n]=f},removeEventListener:(n,f)=>{if(listeners[n]===f)delete listeners[n]},querySelectorAll:()=>[],querySelector:()=>null}
- globalThis.matchMedia=()=>({matches:true})
+ globalThis.matchMedia=()=>({matches:false})
  globalThis.ResizeObserver=class{observe(){}disconnect(){}}; globalThis.MutationObserver=class{observe(){}disconnect(){}}
- globalThis.requestAnimationFrame=()=>1; globalThis.cancelAnimationFrame=()=>{}
+ let frame; globalThis.requestAnimationFrame=fn=>{frame=fn;return 1}; globalThis.cancelAnimationFrame=()=>{}
  let disposed, panelId='plugins', returned=[], blocked=0
  const selectPanel=id=>{returned.push(id);panelId=id}
  react.useLayoutEffect=fn=>fn()
@@ -260,6 +277,20 @@ console.log('Guide toggle, fixed file browser, persistence and progress style OK
    'conversation.session.header':[{module:'@deepseek-ai/dsh-client-ui-conversation',inject:()=>({hooks})}]}
  effectCtx.slots={...ctx.slots,entriesOfSlot:key=>registered[key]||[]}
  api.apply(effectCtx)
+ const initial={'aria-label':'新会话','aria-keyshortcuts':'Ctrl+N',title:'新会话'},attributes={...initial}
+ const brand={...node(),getAttribute:k=>attributes[k]??null,hasAttribute:k=>k in attributes,setAttribute:(k,v)=>attributes[k]=v,removeAttribute:k=>delete attributes[k]}
+ const rail={...node(),querySelector:()=>brand},foot={...node(),parentElement:rail},dockNode=node()
+ const nav={...node(),closest:q=>q==='.fg-dock'?dockNode:null,parentElement:{querySelector:()=>({...node(),nextElementSibling:node()})}}
+ document.querySelector=q=>q==='.fg-stack'?nav:q.includes('_footArea')?foot:null
+ frame();assert.deepEqual(attributes,{'aria-label':'返回当前会话'})
+ // Only a hovered rail owns a move listener; prose and the composer should stay idle.
+ assert.equal(listeners.pointermove,undefined)
+ const local={},surface=nav.parentElement,ordinary=node()
+ Object.assign(surface,{isConnected:true,contains:t=>t===nav,addEventListener:(k,f)=>local[k]=f,removeEventListener:k=>delete local[k]})
+ listeners.pointerover({type:'pointerover',target:ordinary});assert.equal(local.pointermove,undefined)
+ listeners.pointerover({type:'pointerover',target:nav,clientY:30});assert.ok(local.pointermove);frame()
+ local.pointerleave();assert.equal(local.pointermove,undefined)
+ listeners.pointerover({type:'pointerover',target:nav,pointerType:'touch'});assert.equal(local.pointermove,undefined)
  const flags=()=>tabButtons.map(t=>t.stats)
  assert.deepEqual(flags(),[false,false,true])
  headerTabs.push(headerTabs.splice(1,1)[0]); hooks.conversationViews.changed()
@@ -273,6 +304,7 @@ console.log('Guide toggle, fixed file browser, persistence and progress style OK
  panelId='plugins'; draw(); listeners.click(ev()); assert.deepEqual(returned,[null,null]); assert.equal(panelId,null); disposed()
  assert.deepEqual(flags(),[false,false]);assert.equal(hooks.entryPins.changed,undefined)
  console.log('Context dashboard label follows source, reorder, hidden and overflow tabs; cleanup OK')
+ assert.deepEqual(attributes,initial)
  assert.equal(listeners.click,undefined)
  react.useLayoutEffect=layoutEffect; globalThis.document=previousDocument; globalThis.MutationObserver=previousMO; globalThis.ResizeObserver=previousRO
  globalThis.matchMedia=previousMM; globalThis.requestAnimationFrame=previousRAF; globalThis.cancelAnimationFrame=previousCAF
@@ -347,4 +379,4 @@ console.log('Opaque trigger menu and inset switch dimensions OK')
 assert.match(geometry,/data-sidebar-collapsed\] > \.m-centerCol\s*\{[^}]*padding-inline-start:var\(--fg-gutter\)/)
 assert.doesNotMatch(geometry,/\.fg-pin[^{}]*\{[^}]*url\(/)
 assert.match(geometry,/\.fg-pin\[aria-checked=true\] i::after\s*\{[^}]*translateX/)
-console.log('Dock ordering, stable open menu, completed timeline, compact stats and plain sliders OK')
+console.log('Dock ordering, stable open menu, completed timeline, compact stats and unified sliders OK')

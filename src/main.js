@@ -97,9 +97,15 @@ window.__ModuleLoader__.load({
       R.useLayoutEffect(() => {
         const panel = box.current?.closest('[data-model-menu]')
         if (!panel || !scale) return
-        const cells = panel.querySelectorAll(':scope > button[role=menuitem]')
-        const button = cells[1]
-        if (!button?.querySelector('[class*="_cellValue"]') || button.hasAttribute('data-model-menu-pane') || button.hasAttribute('aria-expanded')) return
+        // Host extensions can insert rows. Only enhance an unambiguous effort control.
+        const matches = [...panel.querySelectorAll(':scope > button[role=menuitem]')].filter(cell => {
+          const value = cell.querySelector('[class*="_cellValue"]')
+          if (!value || cell.hasAttribute('data-model-menu-pane') || cell.hasAttribute('aria-expanded')) return false
+          const title = cell.textContent.replace(value.textContent,'').trim()
+          return /^(推理等级|推理強度|推理强度|推理等級|思考强度|思考強度|reasoning(?: effort| level)?|thinking effort)$/i.test(title)
+        })
+        if (matches.length !== 1) return
+        const button = matches[0]
         row.current = button
         function toggle(e) {
           e.preventDefault(); e.stopPropagation()
@@ -137,7 +143,7 @@ window.__ModuleLoader__.load({
         try {
           const result = await directory.select({provider,model,...(effort === undefined ? {} : {reasoningEffort:effort})})
           if (result?.error) reportFailure(result.error.message)
-        } catch (e) { reportFailure(e.message || '未能设置思考强度') }
+        } catch (e) { reportFailure(e.message || '未能设置推理等级') }
       }
       function collapse() {
         // Hiding or disabling a focused range sends a blur outside the host menu.
@@ -151,9 +157,9 @@ window.__ModuleLoader__.load({
         else if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(e.key)) e.stopPropagation()
       }
       return h('div',{className:'fg-effort',hidden:!open,ref:box},
-        h('div',{className:'fg-scale',style:{'--steps':levels.length,'--fill':(active/(levels.length-1)*100)+'%'}},
-          h('input',{ref:slider,type:'range',min:0,max:levels.length-1,step:1,value:active,disabled,
-            'aria-label':'思考强度','aria-valuetext':levels[active].name,onKeyDown:keys,
+        h('div',{className:'fg-scale',style:{'--steps':levels.length,'--fg-intervals':levels.length-1,'--fg-level':(active/(levels.length-1)*100)+'%'}},
+          h('input',{ref:slider,className:'fg-range',type:'range',min:0,max:levels.length-1,step:1,value:active,disabled,
+            'aria-label':'推理等级','aria-valuetext':levels[active].name,onKeyDown:keys,
             onChange:e=>setPreview(Number(e.currentTarget.value)),
             onPointerDown:e=>{ if (e.button === 0) e.currentTarget.setPointerCapture(e.pointerId) },
             onPointerUp:e=>{ if (e.button === 0) commit(Number(e.currentTarget.value)) },onPointerCancel:()=>setPreview(index)}),
@@ -367,9 +373,9 @@ window.__ModuleLoader__.load({
           }}
       }
       function slider(label,key,value) {
-        return h('label',null,label,h('input',{type:'range',min:0,max:100,step:5,value,onChange:e=>{
+        return h('label',null,label,h('input',{className:'fg-range',type:'range','aria-label':label,'aria-valuetext':value+'%',min:0,max:100,step:5,value,style:{'--fg-level':value+'%'},onChange:e=>{
           const next = Number(e.target.value); save(prev=>({...prev,[key]:next}))
-        }}),h('output',null,value))
+        }}),h('output',null,value+'%'))
       }
       R.useEffect(() => {
         const update = () => refresh(source.list())
@@ -405,6 +411,8 @@ window.__ModuleLoader__.load({
         document.addEventListener('keydown',escape,true)
         document.addEventListener('pointerdown',outside,true)
         document.addEventListener('focusin',outside,true)
+        // Keep the opening position while details grow; CSS clamps to the viewport.
+        picker.current.style.setProperty('--fg-anchor',-picker.current.offsetHeight/2+'px')
         picker.current.querySelector('button')?.focus({preventScroll:true})
         return () => {
           document.removeEventListener('keydown',escape,true)
@@ -434,14 +442,17 @@ window.__ModuleLoader__.load({
               button('打开'+label,{className:'fg-launch',title:'打开'+label,onClick:() => { dismiss(); source.open(id) }},glyph(id,16),h('span',null,label)),
               button('固定'+label,{className:'fg-pin',role:'switch','aria-checked':on,title:(on?'取消固定':'固定')+label,onClick:() => pin(id)},h('i',null)))
           })),
-          h('details',{className:'fg-material'},h('summary',null,'玻璃与排序'),
+          h('details',{className:'fg-material'},h('summary',null,'Bauhaus-FORM 设置'),
             slider('不透明度','opacity',opacity),slider('颗粒强度','grain',grain),
-            h('div',null,'拖动常驻图标或 Alt + ↑ ↓',button('恢复默认材质和顺序',{onClick:()=>save({...prefs,opacity:50,grain:50,order:[]})},'重置'))),
-          button('模型选择与思考强度',{className:'fg-pin fg-model-setting',role:'switch','aria-checked':modelMenu,
-            title:'使用 FORM 供应商折叠和内嵌滑块；与其他插件冲突时可关闭',
-            onClick:() => save(prev => ({...prev,modelMenu:!prev.modelMenu}))},
-            h('span',null,'模型选择与思考强度',h('small',null,modelMenu ? 'FORM · 供应商折叠 / 内嵌滑块' : '使用原有设计')),h('i',{'aria-hidden':true})),
-          h('footer',null,h('span',null,'点名称打开 · 右侧开关固定'),button('全部固定',{disabled:pinned.length === panels.length,onClick:() => save({...prefs,hidden:hidden.filter(id => !panels.some(p => p.id === id))})},'全部固定'))))
+            button('模型选择与推理等级',{className:'fg-pin fg-model-setting',role:'switch','aria-checked':modelMenu,
+              title:'使用 FORM 供应商折叠和内嵌滑块；与其他插件冲突时可关闭',
+              onClick:() => save(prev => ({...prev,modelMenu:!prev.modelMenu}))},
+              h('span',null,'模型选择与推理等级',h('small',null,modelMenu ? 'FORM · 供应商折叠 / 内嵌滑块' : '使用原有设计')),h('i',{'aria-hidden':true}))),
+          h('footer',null,
+            h('span',null,'点名称打开 · 右侧开关固定'),
+            button('全部固定',{disabled:pinned.length === panels.length,onClick:() => save({...prefs,hidden:hidden.filter(id => !panels.some(p => p.id === id))})},'全部固定'),
+            h('span',null,'拖动常驻图标或 Alt + ↑ ↓'),
+            button('恢复默认材质和顺序',{title:'重置玻璃材质与图标顺序',onClick:()=>save({...prefs,opacity:50,grain:50,order:[]})},'重置'))))
     }
     // Guide pins in DSH 0.4 are session-only. Keep FORM's visibility by
     // tab kind, the stable identifier exposed on the native guide buttons.
@@ -742,6 +753,7 @@ window.__ModuleLoader__.load({
       }
       const hide = () => { clearTimeout(tipTimer); if (!tip.hidden) tip.hidden = true }
       function describe(e) {
+        if (e.type === 'pointerover') enter(e)
         const button = e.target.closest?.('button[aria-label]')
         if (!button || !nav?.contains(button) || e.pointerType === 'touch') return hide()
         // Programmatic focus can land before the glass has finished sliding.
@@ -770,7 +782,19 @@ window.__ModuleLoader__.load({
         hide()
       }
       const sizes = new ResizeObserver(measure)
+      let brandNode, brandAttrs
+      function trackBrand(node) {
+        if (node === brandNode) return
+        if (brandNode) for (const [key,value] of brandAttrs) {
+          if (value === null) brandNode.removeAttribute(key)
+          else brandNode.setAttribute(key,value)
+        }
+        brandNode = node
+        brandAttrs = node && ['aria-label','aria-keyshortcuts','title'].map(key => [key,node.getAttribute(key)])
+      }
       function detach() {
+        clear()
+        trackBrand(null)
         hide()
         sizes.disconnect()
         if (rail) delete rail.dataset.fgRail
@@ -797,6 +821,7 @@ window.__ModuleLoader__.load({
           }
         }
         const brand = rail?.querySelector('button[class*="_brand"]')
+        trackBrand(brand)
         if (brand) {
           if (brand.getAttribute('aria-label') !== '返回当前会话') brand.setAttribute('aria-label','返回当前会话')
           if (brand.hasAttribute('aria-keyshortcuts')) brand.removeAttribute('aria-keyshortcuts')
@@ -811,6 +836,7 @@ window.__ModuleLoader__.load({
         }
         const snapshot = sessions.getSnapshot(), filter = form.getSnapshot().scope
         const sections = new Map()
+        let hasMatch = false
         for (const row of area.querySelectorAll('[data-row-key]')) {
           const key = row.dataset.rowKey, id = key.slice(key.indexOf(':')+1)
           const isProject = key.startsWith('workspace:')
@@ -819,15 +845,21 @@ window.__ModuleLoader__.load({
           if (row.dataset.fgKind !== kind) {
             if (kind) row.dataset.fgKind = kind; else delete row.dataset.fgKind
           }
+          if (kind === filter) hasMatch = true
           const visible = !kind || filter === 'all' || filter === kind
           row.toggleAttribute('data-fg-skip', !visible && !isProject)
           const group = row.closest('[class*="_groupSection"]')
           if (group) sections.set(group, visible || sections.get(group) || false)
           else if (isProject) row.toggleAttribute('data-fg-skip', !visible)
         }
-        for (const [group, visible] of sections) group.toggleAttribute('data-fg-skip', !visible && ![...sections].some(([other, show]) => show && group.contains(other)))
-        const empty = ![...area.querySelectorAll('[data-row-key][data-fg-kind]')].some(row => row.dataset.fgKind === filter)
-        area.toggleAttribute('data-fg-empty', filter !== 'all' && empty)
+        // Propagate visibility to ancestor groups once, not all pairs of groups.
+        for (const [group,visible] of sections) if (visible) {
+          for (let p = group.parentElement; p && p !== area; p = p.parentElement) {
+            if (sections.has(p)) sections.set(p,true)
+          }
+        }
+        for (const [group,visible] of sections) group.toggleAttribute('data-fg-skip',!visible)
+        area.toggleAttribute('data-fg-empty',filter !== 'all' && !hasMatch)
       }
       function queue() { if (!pending) pending = requestAnimationFrame(scan) }
       const tabs = contextTabs(slots)
@@ -839,45 +871,55 @@ window.__ModuleLoader__.load({
           [...rec.addedNodes,...rec.removedNodes].some(n => n.nodeType === 1 && (n.matches(mount) || n.querySelector(mount))))) queue()
       })
       observer.observe(document.body, { childList:true, subtree:true, attributes:true, attributeFilter:['data-sidebar-scrollport','data-row-key','aria-label'] })
-      let lightFrame, point
+      // Track only the hovered glass rail or poster. No document-wide move loop.
+      let lightFrame = 0, surface = null, target, x, y
       function clear() {
+        if (lightFrame) cancelAnimationFrame(lightFrame)
+        lightFrame = 0
+        surface?.removeEventListener('pointermove',move)
+        surface?.removeEventListener('pointerleave',clear)
+        surface?.removeEventListener('pointercancel',clear)
+        surface = target = null
         resetTile()
-        if (previous?.classList.contains('fg-beam')) previous.style.removeProperty('transform')
-        previous?.removeAttribute('data-fg-poster')
-        previous?.style.removeProperty('--tilt'); previous?.style.removeProperty('--mx'); previous?.style.removeProperty('--my'); previous = null
+        if (previous && previous === beam) beam.style.removeProperty('transform')
+        else if (previous) { previous.removeAttribute('data-fg-poster'); previous.style.removeProperty('--tilt') }
+        previous = null
       }
       function shine() {
         lightFrame = 0
-        // Move the two pre-painted layers together. Measure only when entering a different button.
-        if (beam && (nav.parentElement?.contains(point.target) || foot.contains(point.target))) {
-          if (previous !== beam) clear()
-          placeTile(point.target.closest('.fg-pins button,.fg-more'))
-          beam.style.transform = `translate3d(0,calc(${Math.round(point.clientY)}px - var(--dock-y) - 68px),0)`
+        if (!surface?.isConnected || reduced.matches) return clear()
+        if (beam && (surface === nav.parentElement || surface === foot)) {
+          placeTile(target.closest?.('.fg-pins button,.fg-more'))
+          beam.style.transform = `translate3d(0,calc(${Math.round(y)}px - var(--dock-y) - 68px),0)`
           previous = beam; return
         }
-        const el = point.target.closest?.('[data-composer-card],.fg-switches,[data-sidebar-right-guide] button,[data-fg-rail] button,.fg-dock button,[class*="_composerHero"]')
-        if (previous !== el) clear()
-        if (!el) return
-        const r = el.getBoundingClientRect()
-        // The poster is ::before, so its pointer target is the entire hero stack.
-        // Ignore the stack’s margins and controls; never propagate pointer coordinates to the card.
-        if (el.matches('[class*="_composerHero"]')) {
-          if (el !== point.target) return clear()
-          const poster = getComputedStyle(el, '::before')
-          const x = point.clientX-r.left-r.width/2, y = point.clientY-r.top
-          const width = parseFloat(poster.width)
-          if (poster.display === 'none' || !(Math.abs(x) <= width/2 && y >= 0 && y <= parseFloat(poster.height))) return clear()
-          el.toggleAttribute('data-fg-poster',true)
-          el.style.setProperty('--tilt', (x/width*7).toFixed(1)+'deg')
-          previous = el; return
+        const rect = surface.getBoundingClientRect(), art = getComputedStyle(surface,'::before')
+        const dx = x - rect.left - rect.width/2, dy = y - rect.top, width = parseFloat(art.width)
+        if (art.display === 'none' || !(Math.abs(dx) <= width/2 && dy >= 0 && dy <= parseFloat(art.height))) {
+          if (previous) { previous.removeAttribute('data-fg-poster'); previous.style.removeProperty('--tilt'); previous = null }
+          return
         }
-        el.style.setProperty('--mx', Math.round(point.clientX-r.left)+'px')
-        el.style.setProperty('--my', Math.round(point.clientY-r.top)+'px')
-        previous = el
+        surface.toggleAttribute('data-fg-poster',true)
+        surface.style.setProperty('--tilt',(dx/width*6).toFixed(1)+'deg')
+        previous = surface
       }
       function move(e) {
-        if (reduced.matches || e.pointerType === 'touch') return
-        point = e; if (!lightFrame) lightFrame = requestAnimationFrame(shine)
+        if (e.pointerType === 'touch' || reduced.matches) return clear()
+        target = e.target; x = e.clientX; y = e.clientY
+        if (!lightFrame) lightFrame = requestAnimationFrame(shine)
+      }
+      function enter(e) {
+        const el = e.target
+        const next = beam && nav.parentElement?.contains(el) ? nav.parentElement : beam && foot.contains(el) ? foot :
+          el.matches?.('[class*="_composerHero"]') ? el : null
+        if (next === surface) return
+        if (surface) clear()
+        if (!next || reduced.matches || e.pointerType === 'touch') return
+        surface = next
+        surface.addEventListener('pointermove',move,{passive:true})
+        surface.addEventListener('pointerleave',clear)
+        surface.addEventListener('pointercancel',clear)
+        move(e)
       }
       function brandClick(e) {
         const logo = e.target.closest?.('button[class*="_brand"]')
@@ -887,16 +929,13 @@ window.__ModuleLoader__.load({
         if (activePanelId) selectPanel(null)
       }
       document.addEventListener('click',brandClick,true)
-      document.addEventListener('pointermove',move,{passive:true})
-      document.addEventListener('pointerleave',clear)
       const off = [form.subscribe(paint),workspaces.subscribe(queue),sessions.subscribe(queue)]
       paint(); queue()
       return () => {
         off.forEach(stop => stop()); sizes.disconnect(); observer.disconnect(); tabs.dispose()
-        cancelAnimationFrame(pending); cancelAnimationFrame(lightFrame)
+        cancelAnimationFrame(pending)
         document.removeEventListener('click',brandClick,true)
-        document.removeEventListener('pointermove',move); document.removeEventListener('pointerleave',clear)
-        clear(); detach()
+        detach()
         hide(); tip.remove(); for (const [event,listener] of events) document.removeEventListener(event,listener,true)
         for (const k of ['kind','skip','empty']) document.querySelectorAll(`[data-fg-${k}]`).forEach(n => n.removeAttribute('data-fg-'+k))
         style.remove(); art.remove(); delete root.dataset.formGlass; delete root.dataset.fgScope
